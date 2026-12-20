@@ -1,6 +1,6 @@
 ﻿; py51 Studio 安装包脚本（NSIS 3.x，Modern UI 2）
 ; 构建：  build_installer.bat  （即 makensis installer\py51Studio.nsi）
-; 产物：  dist\py51Studio-Setup-1.0.0.exe
+; 产物：  dist\py51Studio-Setup-1.1.0.exe
 ;
 ; 设计要点：
 ;   - 按用户安装（RequestExecutionLevel user），默认装到 %LOCALAPPDATA%\Programs\py51Studio，无需管理员权限
@@ -17,7 +17,7 @@ RequestExecutionLevel user
 
 !define APP_NAME        "py51 Studio"
 !define APP_ID          "py51Studio"
-!define APP_VERSION     "1.0.0"
+!define APP_VERSION     "1.1.0"
 !define APP_PUBLISHER   "py51 Studio"
 !define APP_EXE         "py51Studio.exe"
 !define APP_UNINSTALLER "uninstall.exe"

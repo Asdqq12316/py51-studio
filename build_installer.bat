@@ -36,6 +36,6 @@ if errorlevel 1 (
 )
 
 echo.
-echo 安装包已生成： dist\py51Studio-Setup-1.0.0.exe
+echo 安装包已生成： dist\py51Studio-Setup-1.1.0.exe
 echo 便携版已生成： dist\py51Studio-win64.zip
 pause

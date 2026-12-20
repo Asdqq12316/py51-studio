@@ -144,17 +144,18 @@ class TestCompilerErrors(unittest.TestCase):
         self.check_error("x = 7 / 2\n", "整除")
         self.check_error("print(undefined_var)\n", "未定义")
         self.check_error("foo()\n", "未定义")
-        self.check_error("x = [1, 2]\n", "列表")
+        self.check_error("x = {1, 2}\n", "集合")
         self.check_error("def f(n):\n    return f(n - 1)\n", "递归")
         self.check_error("x = 1\nx = 'abc'\n", "字符串")
-        self.check_error("for i in [1,2]:\n    pass\n", "range")
+        self.check_error("x = 1\nfor i in x:\n    pass\n", "range")
         self.check_error("x = 1\nif x < 2 < 3:\n    pass\n", "连续比较")
         self.check_error("class A:\n    pass\n", "class")
         self.check_error("import os\n", "不支持的模块")
         self.check_error("x = 1\ny = x ** 2\n", "幂运算")
 
     def test_too_many_vars(self):
-        src = "\n".join("v%d = %d" % (i, i) for i in range(200)) + "\n"
+        # x 被赋值两次，是运行时变量；其余变量从 x 取值，同样无法在编译期折叠
+        src = "x = 1\nx = x\n" + "\n".join("v%d = x" % i for i in range(200)) + "\n"
         with self.assertRaises(CompileError) as ctx:
             compile_source(src, xram_limit=256)
         self.assertIn("XRAM", str(ctx.exception))
@@ -316,6 +317,101 @@ print("ok")
         self.assertEqual(res.output, "ok\n")
         self.assertTrue(res.halted)
 
+    def test_compile_time_constants(self):
+        out = run_out("""
+from micropython import const
+X = const(3)
+T = (10, 20, 30, 40)
+L = [1, 2, 3]
+D = {"a": 1, "b": 2}
+S = "Hello"
+print(T[0], T[-1], T[1:3], T[::-1])
+print(len(T), len(L), len(D), len(S))
+print("a" in D, "z" not in D, 20 in T, 99 in T)
+print(T + (50,), L * 2, S + "!", S[1:4])
+print(f"X={X} hex={X:04X} bin={X:08b}")
+a, b, c = T[0], T[1], T[2]
+print(a, b, c)
+for x in T[:3]:
+    print("t", x)
+for i in range(4):
+    print("i", i, T[i])
+for a, b in ((1, 2), (3, 4)):
+    print("p", a, b)
+print(abs(-7), min(T), max(L), chr(65), ord("A"), str(T), repr("hi"), int("42"), bool(T), round(3))
+""")
+        self.assertEqual(out, (
+            "10 40 (20, 30) (40, 30, 20, 10)\n"
+            "4 3 2 5\n"
+            "1 1 1 0\n"
+            "(10, 20, 30, 40, 50) [1, 2, 3, 1, 2, 3] Hello! ell\n"
+            "X=3 hex=0003 bin=00000011\n"
+            "10 20 30\n"
+            "t 10\nt 20\nt 30\n"
+            "i 0 10\ni 1 20\ni 2 30\ni 3 40\n"
+            "p 1 2\np 3 4\n"
+            "7 10 3 A 65 (10, 20, 30, 40) 'hi' 42 1 3\n"
+        ))
+
+    def test_pure_function_folding(self):
+        src = """
+TABLE = (5, 6, 7)
+def get(i):
+    return TABLE[i]
+def first(t):
+    return t[0]
+def banner(name, n):
+    return "=" * n + " " + name + " " + "=" * n
+def fact(n):
+    r = 1
+    while n > 1:
+        r = r * n
+        n = n - 1
+    return r
+print(get(0), get(1), get(2), first(TABLE))
+print(banner("py51", 5))
+print(fact(6))
+"""
+        prog = compile_source(src, xram_limit=256)
+        self.assertEqual(prog.functions, {})   # 纯函数调用全部在编译期折叠，不生成函数字节码
+        self.assertEqual(prog.globals, {})
+        self.assertEqual(run_out(src), "5 6 7 5\n===== py51 =====\n720\n")
+
+    def test_runtime_function_still_works(self):
+        out = run_out("""
+def square(x):
+    return x * x
+def show(x):
+    print("v =", x)
+    return x * 2
+v = 3
+v = v + 1
+r = show(v)
+print(square(v), r)
+""")
+        self.assertEqual(out, "v = 4\n16 8\n")
+
+    def test_const_propagation_saves_xram(self):
+        prog = compile_source("A = 1\nB = A + 2\nT = (1, 2, 3)\nprint(B, T[2])\n", xram_limit=256)
+        self.assertEqual(prog.xram_used, 0)
+        self.assertEqual(prog.globals, {})
+
+    def test_const_errors(self):
+        cases = [
+            ("x = 1\nx = x\nT = (x, 2)\n", "元组"),
+            ("T = (1, 2)\nT[0] = 5\n", "下标"),
+            ("L = [1, 2]\nL.append(3)\n", "append"),
+            ("T = (1, 2)\ndef f(t):\n    return t[0]\nx = 1\nx = x\nprint(f(x))\n", "下标"),
+            ("T = (1, 2)\nx = 1\nx = x\nprint(T[x])\n", "下标"),
+            ("D = {'a': 1}\nprint(D['b'])\n", "字典"),
+            ("T = (1, 2)\na, b, c = T\n", "解包"),
+            ("T = (1, 2)\nfor v in T.values():\n    pass\n", "range"),
+        ]
+        for src, keyword in cases:
+            with self.assertRaises(CompileError) as ctx:
+                compile_source(src, xram_limit=256)
+            self.assertIn(keyword, str(ctx.exception), src)
+
 
 class TestBuildAndHex(unittest.TestCase):
     def test_build_hex_structure(self):
@@ -369,12 +465,13 @@ class TestBuildAndHex(unittest.TestCase):
         self.assertIn("Flash", str(ctx.exception))
 
     def test_xram_check_per_device(self):
-        # STC89C52RC 只有 256 字节 XRAM
+        # STC89C52RC 只有 256 字节 XRAM；x 被重复赋值，避免被编译期常量折叠
+        src = "x = 1\nx = x\n" + "\n".join("v%d = x" % i for i in range(140)) + "\nprint(1)\n"
         with self.assertRaises(CompileError):
-            build_vm("\n".join("v%d = %d" % (i, i) for i in range(140)) + "\nprint(1)\n", get(DEV89))
+            build_vm(src, get(DEV89))
 
     def test_examples_run(self):
-        for fn in ("hello.py", "walk_light.py"):
+        for fn in ("hello.py", "walk_light.py", "lookup.py"):
             src = open(os.path.join(ROOT, "examples", fn), encoding="utf-8").read()
             res = simulate(src, get(DEV))
             self.assertTrue(res.halted, fn)

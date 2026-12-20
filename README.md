@@ -6,12 +6,12 @@
 
 把 `.py` 源码编译成标准 Intel HEX，内置 8051 仿真器与 STC 串口 ISP 烧录 —— 像 Thonny 一样简单，但更现代。
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](../../releases/latest)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](../../releases/latest)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Qt](https://img.shields.io/badge/Qt-6.12-41CD52?logo=qt&logoColor=white)](https://www.qt.io/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white)](../../releases/latest)
 [![Dependencies](https://img.shields.io/badge/dependencies-bundled-success)](#-零依赖安装即用)
-[![Tests](https://img.shields.io/badge/tests-45%20passed-brightgreen)](#-测试)
+[![Tests](https://img.shields.io/badge/tests-50%20passed-brightgreen)](#-测试)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [下载安装包](../../releases/latest) · [快速开始](#-快速开始) · [语言支持](#-支持的语言子集) · [芯片列表](#-芯片支持) · [常见问题](#-常见问题)
@@ -63,6 +63,13 @@ flowchart LR
 > 适合场景：单片机入门教学、电子 DIY、小家电/玩具控制、低成本 8051 项目原型验证。
 > 不适合场景：需要浮点运算、复杂数据结构、RTOS 或中断驱动的高实时项目（见[已知限制](#-已知限制)）。
 
+### 🆕 1.1.0 更新
+
+- 编译器新增**编译期常量求值与常量传播**：元组、列表、字典、字符串、f-string、解包、循环展开、`micropython.const()` 以及纯函数调用都可以在编译阶段算好，不再占用 XRAM。
+- 只赋值一次的常量变量自动折叠；未被运行时调用的纯函数不再生成字节码，程序更小更快。
+- 新增窥孔优化（无用压栈/弹栈、常量算术与条件跳转折叠）。
+- 新增示例 `examples/lookup.py`，并补充 5 项编译期常量相关测试。
+
 ## ✨ 功能特性
 
 | 模块 | 说明 |
@@ -70,6 +77,7 @@ flowchart LR
 | 🖥 **图形 IDE** | PySide6 深色界面：多标签代码编辑器（行号、语法高亮、自动缩进、`Ctrl+/` 注释）、资源管理器、Shell/输出、问题面板、串口监视器、芯片信息面板 |
 | 🔌 **芯片库** | 内置 **175 个 STC 型号**（STC89/90/12/15/8A/8G/8H/8C/32），可搜索选择，按型号自动适配 Flash / XRAM / 串口 / 时钟 |
 | 🧩 **自研编译器** | 基于 `ast` 的 Python 子集编译器 → 16 位栈式虚拟机字节码；内置 8051 汇编器与运行时，**直出 Intel HEX** |
+| 🧮 **编译期常量折叠** | 只赋值一次的常量、元组/列表/字典/字符串、f-string、解包、展开循环与纯函数调用在**编译阶段直接算好**：不占 XRAM、不生成多余字节码 |
 | ▶️ **仿真运行** | 内置 8051 指令集模拟器（含 UART、端口、SFR）：不接硬件也能运行代码，直接看到 `print` 输出与引脚电平变化 |
 | ⚡ **串口烧录** | 内置 STC 串口 ISP（冷启动握手 → 擦除 → 编程 → 选项字节），支持 STC89 与 STC12 两套协议 |
 | 🔧 **C 后端（可选）** | 同一份 Python 代码可翻译为 C，再调用 **SDCC** 编译出 HEX（需本机安装 SDCC，仅命令行 `--backend c`） |
@@ -96,13 +104,13 @@ flowchart LR
 | Qt 6.12 / PySide6 6.12.1 | 图形界面框架、`qwindows.dll` 平台插件、MSVC 运行库（`MSVCP140*.dll`、`VCRUNTIME140*.dll`、`ucrtbase.dll`） |
 | pyserial 3.5 | 串口枚举、ISP 烧录、串口监视器 |
 | 编译器与运行时 | Python 子集编译器 + 8051 汇编器 + 虚拟机运行时 + 模拟器，**默认直出 HEX，不依赖 SDCC** |
-| 资源 | 应用图标、4 个示例程序、README |
+| 资源 | 应用图标、5 个示例程序、README |
 
 > 源码中的 `--backend c`（调用 SDCC）只是可选实验后端，图形界面与默认流程完全不使用它，因此发布包不需要 SDCC。
 
 ### 方式一：安装包（推荐）
 
-前往 [Releases](../../releases/latest) 下载 `py51Studio-Setup-1.0.0.exe`（约 19 MB）：
+前往 [Releases](../../releases/latest) 下载 `py51Studio-Setup-1.1.0.exe`（约 19 MB）：
 
 1. 欢迎页 → 选择安装目录（默认 `%LOCALAPPDATA%\Programs\py51Studio`，**按用户安装，无需管理员权限**）→ 安装（约 10 秒）→ 完成页可勾选“立即运行”。
 2. 自动创建开始菜单文件夹 `py51 Studio`（程序 + 卸载）和桌面快捷方式，并在“设置 → 应用 → 已安装的应用”注册卸载项。
@@ -110,8 +118,8 @@ flowchart LR
 4. 支持静默安装/卸载，便于批量部署：
 
 ```bat
-py51Studio-Setup-1.0.0.exe /S                            :: 静默安装到默认目录
-py51Studio-Setup-1.0.0.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指定目录（/D= 必须放在最后）
+py51Studio-Setup-1.1.0.exe /S                            :: 静默安装到默认目录
+py51Studio-Setup-1.1.0.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指定目录（/D= 必须放在最后）
 "%LOCALAPPDATA%\Programs\py51Studio\uninstall.exe" /S     :: 静默卸载
 ```
 
@@ -231,13 +239,40 @@ time.sleep_ms(100)
 
 | 类别 | 支持内容 |
 | --- | --- |
-| 类型 | 16 位有符号整数（-32768 ~ 32767，运算按 16 位回绕）、`bool`；不支持 float / list / dict / tuple / class / 字符串变量 |
-| 运算 | `+ - * // % & \| ^ << >> ~`、一元 `-`、比较、`and or not`；`//` 与 `%` 与 Python 一样向下取整；不支持 `/` 与 `**` |
-| 语句 | 赋值 / 增量赋值 / 链式赋值、`if/elif/else`、`while`、`for i in range(...)`（支持负步长与变量步长）、`break/continue`、`pass`、`return` |
-| 函数 | `def`，位置参数；不支持默认参数、`*args`、`**kwargs`、递归、嵌套函数；函数内修改全局变量需写 `global` |
-| 内建 | `print(...)`（支持 `sep=`/`end=` 常量）、`abs()`、`int()`、`bool()`、`range()`（仅 for 中） |
-| 模块 | `time.sleep_ms(ms)`、`time.sleep_us(us)`、`machine.Pin`、`machine.UART` |
+| 类型 | 运行时值：16 位有符号整数（-32768 ~ 32767，运算按 16 位回绕）、`bool`；编译期常量：元组、列表、字典、字符串（不占 XRAM，不能运行时修改）；不支持 float / class |
+| 运算 | `+ - * // % & \| ^ << >> ~`、一元 `-`、比较、`and or not`、`in / not in`（常量序列）；`//` 与 `%` 与 Python 一样向下取整；不支持 `/` 与 `**` |
+| 编译期常量 | 只赋值一次的常量变量自动参与常量传播；支持下标 / 切片、序列 `+` / `*`、`len() / abs() / int() / round() / bool() / str() / repr() / min() / max() / chr() / ord()`、`f"x={X:04X}"`、`micropython.const()`、解包 `a, b = T`、`for x in T` / `for i in range(常量)` 循环展开 |
+| 语句 | 赋值 / 增量赋值 / 链式赋值 / 解包赋值、`if/elif/else`、`while`、`for i in range(...)`（支持负步长与变量步长）、`for x in 常量序列`、`break/continue`、`pass`、`return` |
+| 函数 | `def`，位置参数；参数全为常量且无副作用的纯函数会在**编译期直接求值**，不再生成函数代码；不支持默认参数、`*args`、`**kwargs`、递归、嵌套函数；函数内修改全局变量需写 `global` |
+| 内建 | `print(...)`（支持 `sep=`/`end=` 常量）、`abs()`、`int()`、`bool()`、`round()`、`range()`（仅 for 中）、常量参数下的 `len()` / `str()` / `repr()` / `min()` / `max()` / `chr()` / `ord()` |
+| 模块 | `time.sleep_ms(ms)`、`time.sleep_us(us)`、`machine.Pin`、`machine.UART`、`micropython.const` |
 | 入口 | `if __name__ == "__main__":` 直接展开执行；模块顶层代码总是顺序执行 |
+
+<details>
+<summary><b>编译期常量与常量传播（1.1.0 新增）</b></summary>
+
+py51 的编译器会先做一遍常量分析：**只赋值一次、且右侧能在编译期算出来的变量**会被当作编译期常量，不分配 XRAM、也不生成运行时赋值语句。因此可以直接把元组、列表、字典、字符串当作“查找表”使用：
+
+```python
+from micropython import const
+
+SEG = (0x3F, 0x06, 0x5B, 0x4F)            # 常量元组，不占 XRAM
+NAMES = {0: "zero", 1: "one", 2: "two"}   # 常量字典
+TITLE = const("lookup")                   # micropython.const() 同样支持
+
+def seg_of(i):                            # 纯函数：参数为常量时编译期求值
+    return SEG[i]
+
+for i in range(4):                        # range(常量) 且长度 ≤ 32 时自动展开
+    print(NAMES[i], "->", f"0x{seg_of(i):02X}", SEG[::-1])
+```
+
+- **纯函数折叠**：函数参数全是常量、函数体没有 `print` / 引脚 / 串口等副作用时，调用点直接算出结果；所有调用都在编译期折叠的函数**不会生成字节码**（示例见 `examples/lookup.py`）。
+- **循环展开**：`for x in T`（T 为常量元组/列表/字符串/字典）逐项展开；`for i in range(常量)` 在长度 ≤ 32 时展开，运行时变量循环变量语义保持不变。
+- **窥孔优化**：编译器会消去无用的压栈/弹栈、折叠常量算术与条件跳转。
+- **限制**：这些常量是“编译期值”，不能作为运行时变量传递或修改（`T[0] = 5`、`L.append()`、把常量元组传给需要运行时参数的函数都会给出明确报错）；运行时数据仍使用 16 位整数变量。
+
+</details>
 
 <details>
 <summary><b>引脚 API（machine.Pin）</b></summary>
@@ -293,7 +328,8 @@ XRAM:   0x0000  全局变量（每个 2 字节，小端）
 IDATA:  0x30~0x41 VM 寄存器与临时单元；SP=0x7F，硬件栈 0x80~0xFF 仅用于 CALL 返回地址
 ```
 
-- **值模型**：所有值都是 16 位；表达式栈、变量都在 XRAM（STC89 仅 256 B，STC8H8K64U 有 7936 B）。
+- **值模型**：运行时值都是 16 位，表达式栈、变量都在 XRAM（STC89 仅 256 B，STC8H8K64U 有 7936 B）；编译期常量（元组/列表/字典/字符串/常量整数）直接编码进字节码，不占用 XRAM。
+- **编译期优化**：单次赋值常量传播 → 常量表达式/纯函数编译期求值 → 循环展开 → 窥孔优化；未被运行时调用的函数不会生成字节码，编译期常量可在源码中像普通 Python 元组/字典一样使用。
 - **编译期校验**：变量总字节数 ≤ 芯片 XRAM，程序总大小 ≤ 芯片 Flash，串口波特率在 5% 误差内可实现，否则直接报错。
 - **函数调用**：实参压栈，`CALL` 把返回地址压入 8051 硬件栈，函数序言把实参弹出到静态槽位，因此不支持递归。
 - **串口初始化**：1T 系列（STC12/15/8）用 Timer1 模式 0 自动重装，`baud = Fosc / (4 × (65536 - reload))`；STC89/90（12T）用 Timer1 模式 2，`baud = Fosc / (192 × (256 - TH1))`（SMOD=1）。12T 器件在 11.0592 MHz 下最高 57600，请求 115200 时会报错并给出可用波特率。
@@ -340,7 +376,7 @@ build_exe.bat          :: 生成图标 → PyInstaller 打包 → 便携版 zip
 build_installer.bat    :: 生成便携版 zip → NSIS 制作安装包（使用 tools\nsis 下的便携版 NSIS 3.10）
 ```
 
-产物位于 `dist/`：`py51Studio/`（可执行目录）、`py51Studio-win64.zip`、`py51Studio-Setup-1.0.0.exe`。
+产物位于 `dist/`：`py51Studio/`（可执行目录）、`py51Studio-win64.zip`、`py51Studio-Setup-1.1.0.exe`。
 
 ### 启动速度说明
 
@@ -358,7 +394,7 @@ python -m unittest tests.test_ide_smoke -v
 
 | 测试套件 | 用例数 | 覆盖内容 |
 | --- | :---: | --- |
-| `tests/test_py51.py` | 36 | 汇编器编码与错误、设备库、HEX 读写、编译器报错信息（含行号）、语义（算术/整除取整/逻辑/控制流/函数/global/Pin/UART/延时）、构建与容量校验、示例程序仿真、C 代码生成、ISP 帧校验 |
+| `tests/test_py51.py` | 41 | 汇编器编码与错误、设备库、HEX 读写、编译器报错信息（含行号）、语义（算术/整除取整/逻辑/控制流/函数/global/Pin/UART/延时）、编译期常量（元组/列表/字典/字符串/f-string/解包/展开循环/纯函数折叠/常量传播）、构建与容量校验、示例程序仿真、C 代码生成、ISP 帧校验 |
 | `tests/test_ide_smoke.py` | 9 | IDE 离屏启动、编译、仿真、报错定位、Shell、芯片对话框、编辑器行为、运行环境自检、启动进度、截图 |
 
 ## 📁 项目结构
@@ -387,8 +423,8 @@ py51Studio/
 │   ├── chipdialog.py          可搜索的芯片选择对话框
 │   ├── workers.py             编译 / 仿真 / 烧录 / 串口监视后台线程
 │   └── theme.py               深色主题样式表
-├── examples/                  hello.py / blink.py / walk_light.py / uart_echo.py
-├── tests/                     核心测试 36 项 + IDE 冒烟测试 9 项
+├── examples/                  hello.py / blink.py / walk_light.py / uart_echo.py / lookup.py
+├── tests/                     核心测试 41 项 + IDE 冒烟测试 9 项
 ├── installer/py51Studio.nsi   NSIS 安装包脚本（快捷方式 / 注册表 / 卸载项 / 静默安装）
 ├── tools/                     图标生成、zip 打包、便携版 NSIS 3.10
 ├── docs/                      界面截图
@@ -402,7 +438,8 @@ py51Studio/
 
 ## 🚧 已知限制
 
-- 8051 资源极小，**不支持**：浮点、字符串变量、列表/字典/元组、类、异常、递归、闭包、生成器、默认参数、多模块导入。
+- 8051 资源极小，**不支持**：浮点、类、异常、递归、闭包、生成器、默认参数、多模块导入。
+- 元组/列表/字典/字符串是**编译期常量**：不能在运行时修改或作为运行时变量传递，需要运行时数据请使用 16 位整数变量；`range()` 步长可为运行时变量，但 `for x in T` 的被遍历对象必须是编译期常量。
 - 中断、定时器/PWM/ADC/EEPROM 等外设 API 暂未提供（当前覆盖 GPIO、UART0、软件延时）。
 - 延时为软件循环近似；`sleep_us` 只使用低 8 位（0~255 μs）。
 - C 后端负数 `//` 与 `%` 为 C 的截断语义，且 `print()` 只能作为独立语句。

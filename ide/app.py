@@ -35,10 +35,14 @@ def default_baud(device: Device) -> int:
     return 9600 if device.mhz_12t else 115200
 
 SYNTAX_HELP = """<h3 style="color:#4c9aff">py51 语法速查（MicroPython 风格子集）</h3>
-<p><b>变量与类型</b>：整数为 16 位有符号（-32768 ~ 32767），支持 bool；不支持 float / list / dict / class / 递归。</p>
+<p><b>变量与类型</b>：运行时值为 16 位有符号整数（-32768 ~ 32767）与 bool；支持元组、列表、字典、字符串作为<b>编译期常量</b>（见下）；不支持 float / class / 递归。</p>
 <p><b>运算符</b>：<code>+ - * // % &amp; | ^ &lt;&lt; &gt;&gt; ~</code>、比较、<code>and or not</code>；
 <code>//</code> 与 <code>%</code> 与 Python 一致向下取整；不支持 <code>/</code> 与 <code>**</code>。</p>
-<p><b>语句</b>：<code>if / elif / else</code>、<code>while</code>、<code>for i in range(...)</code>、<code>break / continue</code>、
+<p><b>编译期常量</b>：只赋值一次的常量变量（如 <code>T = (1, 2, 3)</code>、<code>D = {"a": 1}</code>、<code>S = "abc"</code>）与常量表达式
+由编译器在编译阶段算好，<b>不占用 XRAM</b>；支持下标 / 切片、<code>+ *</code>、<code>in / not in</code>、<code>len()</code>、
+解包 <code>a, b = T</code>、f-string（如 <code>f"x={X:04X}"</code>）以及 <code>for x in T</code> 展开。
+参数全为常量的纯函数也会在编译期直接求值，不再生成函数代码。这些常量不能在运行时修改（如 <code>T[0] = 5</code>、<code>L.append()</code>）。</p>
+<p><b>语句</b>：<code>if / elif / else</code>、<code>while</code>、<code>for i in range(...)</code> 或 <code>for x in 常量序列</code>、<code>break / continue</code>、
 <code>def</code>（不支持默认参数与递归）、<code>return</code>、<code>pass</code>。</p>
 <p><b>输出</b>：<code>print(1, 2, "text")</code> 经 UART0 输出，支持 <code>sep=</code> / <code>end=</code> 常量字符串。</p>
 <p><b>延时</b>：<code>time.sleep_ms(n)</code>、<code>time.sleep_us(n)</code>（近似，软件循环）。</p>
@@ -49,7 +53,7 @@ SYNTAX_HELP = """<h3 style="color:#4c9aff">py51 语法速查（MicroPython 风�
 <p><b>串口</b>：<code>u = UART(0, 115200)</code>；<code>u.write(65)</code> 发送一个字节，<code>u.read()</code> 阻塞读取一个字节。
 波特率以工具栏“波特率”设置为准。</p>
 <p><b>入口</b>：<code>if __name__ == "__main__":</code> 会被直接展开执行（模块顶层代码总是按顺序执行）。</p>
-<p><b>资源</b>：内置运行时约占 1.8KB Flash；变量与表达式栈放在 XRAM，每个变量 2 字节，编译时会校验是否超出所选芯片容量。</p>
+<p><b>资源</b>：内置运行时约占 1.8KB Flash；变量与表达式栈放在 XRAM，每个变量 2 字节；编译期常量不占 XRAM，编译器会自动消去未使用的纯函数，并在编译时校验是否超出所选芯片容量。</p>
 """
 
 

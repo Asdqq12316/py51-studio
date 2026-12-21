@@ -7,7 +7,7 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
 from . import theme
@@ -54,26 +54,19 @@ class Splash(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
-        # 背景（不透明整窗填充）+ 1px 边框 + 顶部渐变装饰条
-        p.fillRect(self.rect(), QColor("#1e1f22"))
-        p.setPen(QPen(QColor("#3c3f41"), 1))
+        # 不透明整窗填充 + 1px 边框 + 顶部强调线（无渐变）
+        p.fillRect(self.rect(), QColor(theme.BG))
+        p.setPen(QPen(QColor(theme.BORDER), 1))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(QRectF(0.5, 0.5, WIDTH - 1, HEIGHT - 1))
-        grad_top = QLinearGradient(0, 0, WIDTH, 0)
-        grad_top.setColorAt(0.0, QColor("#3574f0"))
-        grad_top.setColorAt(0.6, QColor("#4c9aff"))
-        grad_top.setColorAt(1.0, QColor("#56b6c2"))
-        p.fillRect(QRectF(0, 0, WIDTH, 5), grad_top)
+        p.fillRect(QRectF(0, 0, WIDTH, 3), QColor(theme.ACCENT))
 
-        # 应用图标（绘制一个圆角方块 + "51"）
+        # 应用图标（方形 + "51"）
         icon_rect = QRectF(38, 40, 58, 58)
         icon_path = QPainterPath()
-        icon_path.addRoundedRect(icon_rect, 13, 13)
-        grad_icon = QLinearGradient(icon_rect.topLeft(), icon_rect.bottomRight())
-        grad_icon.setColorAt(0.0, QColor("#3574f0"))
-        grad_icon.setColorAt(1.0, QColor("#56b6c2"))
-        p.fillPath(icon_path, grad_icon)
-        p.setPen(QColor("#ffffff"))
+        icon_path.addRoundedRect(icon_rect, 8, 8)
+        p.fillPath(icon_path, QColor(theme.ACCENT))
+        p.setPen(QColor(theme.STATUS_TEXT))
         f_icon = QFont("Consolas", 20)
         f_icon.setBold(True)
         p.setFont(f_icon)
@@ -102,15 +95,12 @@ class Splash(QWidget):
         # 进度条
         bar = QRectF(40, 196, WIDTH - 80, 8)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#2b2d30"))
+        p.setBrush(QColor(theme.BG_PANEL))
         p.drawRoundedRect(bar, 4, 4)
         fill_w = bar.width() * self._pct / 100.0
         if fill_w > 0.5:
             fill = QRectF(bar.x(), bar.y(), max(fill_w, 8.0), bar.height())
-            grad = QLinearGradient(bar.topLeft(), bar.topRight())
-            grad.setColorAt(0.0, QColor("#3574f0"))
-            grad.setColorAt(1.0, QColor("#56b6c2"))
-            p.setBrush(grad)
+            p.setBrush(QColor(theme.ACCENT))
             p.drawRoundedRect(fill, 4, 4)
 
         # 状态文字 + 百分比
@@ -124,7 +114,7 @@ class Splash(QWidget):
                    "%d%%" % int(self._pct))
 
         # 底部提示
-        p.setPen(QColor("#6b7078"))
+        p.setPen(QColor(theme.TEXT_MUTED))
         p.setFont(QFont("Microsoft YaHei UI", 8))
         p.drawText(QRectF(40, 250, WIDTH - 80, 20), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                    "首次启动需要加载 Qt 图形库与芯片库，请稍候…")

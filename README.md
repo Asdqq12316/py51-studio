@@ -6,12 +6,12 @@
 
 把 `.py` 源码编译成标准 Intel HEX，内置 8051 仿真器与 STC 串口 ISP 烧录 —— 像 Thonny 一样简单，但更现代。
 
-[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](../../releases/latest)
+[![Version](https://img.shields.io/badge/version-1.1.1-blue.svg)](../../releases/latest)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Qt](https://img.shields.io/badge/Qt-6.12-41CD52?logo=qt&logoColor=white)](https://www.qt.io/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white)](../../releases/latest)
 [![Dependencies](https://img.shields.io/badge/dependencies-bundled-success)](#-零依赖安装即用)
-[![Tests](https://img.shields.io/badge/tests-50%20passed-brightgreen)](#-测试)
+[![Tests](https://img.shields.io/badge/tests-51%20passed-brightgreen)](#-测试)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [下载安装包](../../releases/latest) · [快速开始](#-快速开始) · [语言支持](#-支持的语言子集) · [芯片列表](#-芯片支持) · [常见问题](#-常见问题)
@@ -63,6 +63,13 @@ flowchart LR
 > 适合场景：单片机入门教学、电子 DIY、小家电/玩具控制、低成本 8051 项目原型验证。
 > 不适合场景：需要浮点运算、复杂数据结构、RTOS 或中断驱动的高实时项目（见[已知限制](#-已知限制)）。
 
+### 🆕 1.1.1 更新
+
+- 界面改为 **VS Code 风格**：左侧活动栏、资源管理器侧栏、多标签编辑器、底部面板与蓝色状态栏；支持 `Ctrl+Shift+E` 切换侧栏、`Ctrl+J` 切换底部面板。
+- 新增**主题切换**：深色 / 浅色 / 高对比三套配色，可在「视图 → 主题」或活动栏底部按钮切换，设置自动保存；语法高亮、行号与启动页同步跟随主题。
+- 清理界面中的 emoji 与宣传式文案，改为更克制、专业的编辑器风格。
+- `history/v1.1.0/` 保存了 1.1.0 版本的完整源码快照，便于对照与回溯；当前开发代码仍在仓库根目录。
+
 ### 🆕 1.1.0 更新
 
 - 编译器新增**编译期常量求值与常量传播**：元组、列表、字典、字符串、f-string、解包、循环展开、`micropython.const()` 以及纯函数调用都可以在编译阶段算好，不再占用 XRAM。
@@ -74,7 +81,7 @@ flowchart LR
 
 | 模块 | 说明 |
 | --- | --- |
-| 🖥 **图形 IDE** | PySide6 深色界面：多标签代码编辑器（行号、语法高亮、自动缩进、`Ctrl+/` 注释）、资源管理器、Shell/输出、问题面板、串口监视器、芯片信息面板 |
+| 🖥 **图形 IDE** | PySide6 深色界面：VS Code 风格活动栏 + 资源管理器 + 多标签编辑器 + 底部面板 + 状态栏；支持深色 / 浅色 / 高对比三套主题；代码编辑（行号、语法高亮、自动缩进、`Ctrl+/` 注释）、问题面板、串口监视器、芯片信息面板 |
 | 🔌 **芯片库** | 内置 **175 个 STC 型号**（STC89/90/12/15/8A/8G/8H/8C/32），可搜索选择，按型号自动适配 Flash / XRAM / 串口 / 时钟 |
 | 🧩 **自研编译器** | 基于 `ast` 的 Python 子集编译器 → 16 位栈式虚拟机字节码；内置 8051 汇编器与运行时，**直出 Intel HEX** |
 | 🧮 **编译期常量折叠** | 只赋值一次的常量、元组/列表/字典/字符串、f-string、解包、展开循环与纯函数调用在**编译阶段直接算好**：不占 XRAM、不生成多余字节码 |
@@ -94,6 +101,8 @@ flowchart LR
 | :---: |
 | ![安装版运行效果](docs/screenshot_installed.png) |
 
+界面采用 VS Code 风格布局：左侧活动栏与资源管理器、中间多标签编辑器、底部面板与蓝色状态栏。主题可在「视图 → 主题」中切换为深色、浅色或高对比，语法高亮与启动页会同步更新。
+
 ## 📦 零依赖：安装即用
 
 **用户无需安装 Python、Qt、pyserial、VC++ 运行库或任何其他环境，也无需联网。** 发布包已把运行所需的全部组件打进程序：
@@ -110,7 +119,7 @@ flowchart LR
 
 ### 方式一：安装包（推荐）
 
-前往 [Releases](../../releases/latest) 下载 `py51Studio-Setup-1.1.0.exe`（约 19 MB）：
+前往 [Releases](../../releases/latest) 下载 `py51Studio-Setup-1.1.1.exe`（约 19 MB）：
 
 1. 欢迎页 → 选择安装目录（默认 `%LOCALAPPDATA%\Programs\py51Studio`，**按用户安装，无需管理员权限**）→ 安装（约 10 秒）→ 完成页可勾选“立即运行”。
 2. 自动创建开始菜单文件夹 `py51 Studio`（程序 + 卸载）和桌面快捷方式，并在“设置 → 应用 → 已安装的应用”注册卸载项。
@@ -118,8 +127,8 @@ flowchart LR
 4. 支持静默安装/卸载，便于批量部署：
 
 ```bat
-py51Studio-Setup-1.1.0.exe /S                            :: 静默安装到默认目录
-py51Studio-Setup-1.1.0.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指定目录（/D= 必须放在最后）
+py51Studio-Setup-1.1.1.exe /S                            :: 静默安装到默认目录
+py51Studio-Setup-1.1.1.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指定目录（/D= 必须放在最后）
 "%LOCALAPPDATA%\Programs\py51Studio\uninstall.exe" /S     :: 静默卸载
 ```
 
@@ -173,6 +182,8 @@ python run.py
 | ■ 停止 | `Shift+F5` | 停止仿真 / 烧录 / 串口监视 |
 | 选择芯片 | 点击工具栏“芯片” | 打开可搜索的型号选择框，显示 Flash/SRAM/串口/ADC/协议等参数 |
 | 语法速查 | `F1` | 查看支持的语法、引脚编号规则等 |
+| 资源管理器 | `Ctrl+Shift+E` | 显示 / 隐藏左侧资源管理器 |
+| 底部面板 | `Ctrl+J` | 显示 / 隐藏输出、问题、串口与芯片信息面板 |
 
 工具栏还可设置**时钟（MHz）**与**波特率**：时钟用于计算串口波特率与 `sleep_ms/sleep_us` 延时；波特率用于 `print`/`UART` 与 ISP 烧录。
 
@@ -376,7 +387,7 @@ build_exe.bat          :: 生成图标 → PyInstaller 打包 → 便携版 zip
 build_installer.bat    :: 生成便携版 zip → NSIS 制作安装包（使用 tools\nsis 下的便携版 NSIS 3.10）
 ```
 
-产物位于 `dist/`：`py51Studio/`（可执行目录）、`py51Studio-win64.zip`、`py51Studio-Setup-1.1.0.exe`。
+产物位于 `dist/`：`py51Studio/`（可执行目录）、`py51Studio-win64.zip`、`py51Studio-Setup-1.1.1.exe`。
 
 ### 启动速度说明
 
@@ -395,7 +406,7 @@ python -m unittest tests.test_ide_smoke -v
 | 测试套件 | 用例数 | 覆盖内容 |
 | --- | :---: | --- |
 | `tests/test_py51.py` | 41 | 汇编器编码与错误、设备库、HEX 读写、编译器报错信息（含行号）、语义（算术/整除取整/逻辑/控制流/函数/global/Pin/UART/延时）、编译期常量（元组/列表/字典/字符串/f-string/解包/展开循环/纯函数折叠/常量传播）、构建与容量校验、示例程序仿真、C 代码生成、ISP 帧校验 |
-| `tests/test_ide_smoke.py` | 9 | IDE 离屏启动、编译、仿真、报错定位、Shell、芯片对话框、编辑器行为、运行环境自检、启动进度、截图 |
+| `tests/test_ide_smoke.py` | 10 | IDE 离屏启动、编译、仿真、报错定位、Shell、芯片对话框、编辑器行为、运行环境自检、启动进度、截图、主题与视图切换 |
 
 ## 📁 项目结构
 
@@ -424,7 +435,8 @@ py51Studio/
 │   ├── workers.py             编译 / 仿真 / 烧录 / 串口监视后台线程
 │   └── theme.py               深色主题样式表
 ├── examples/                  hello.py / blink.py / walk_light.py / uart_echo.py / lookup.py
-├── tests/                     核心测试 41 项 + IDE 冒烟测试 9 项
+├── history/                   v1.1.0 完整源码快照（只读备份）
+├── tests/                     核心测试 41 项 + IDE 冒烟测试 10 项
 ├── installer/py51Studio.nsi   NSIS 安装包脚本（快捷方式 / 注册表 / 卸载项 / 静默安装）
 ├── tools/                     图标生成、zip 打包、便携版 NSIS 3.10
 ├── docs/                      界面截图

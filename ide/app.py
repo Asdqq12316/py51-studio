@@ -1,4 +1,4 @@
-"""py51 Studio —— 现代化 MicroPython 风格 8051 (STC) 开发环境（PySide6）。"""
+"""py51 Studio —— MicroPython 风格 8051 (STC) 开发环境（PySide6）。"""
 from __future__ import annotations
 
 import html
@@ -9,7 +9,7 @@ import time
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QColor, QFont, QKeySequence, QTextCursor
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QKeySequence, QTextCursor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog,
                                QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
@@ -80,6 +80,7 @@ class MainWindow(QMainWindow):
             self.setWindowIcon(QIcon(icon_file))
 
         self.settings = QSettings("py51", "Py51Studio")
+        self.theme_name = str(self.settings.value("theme", "深色"))
         self.device: Device = get_device(DEFAULT_DEVICE)
         self.clock_mhz: float = self.device.clock_mhz
         self.baud: int = default_baud(self.device)
@@ -102,6 +103,7 @@ class MainWindow(QMainWindow):
         self._build_statusbar()
         self._progress("正在恢复上次设置…", 80)
         self._restore_settings()
+        self.set_theme(self.theme_name, persist=False)
         self._apply_device(self.device, keep_clock=True)
         self._progress("正在加载示例与文件列表…", 88)
         self.refresh_tree()
@@ -116,10 +118,8 @@ class MainWindow(QMainWindow):
                 self.open_file(demo)
             else:
                 self.new_file()
-        self.shell_log("欢迎使用 py51 Studio %s —— 把 MicroPython 风格的 Python 编译成 STC 8051 单片机的 HEX。" % __version__,
-                       theme.ACCENT)
-        self.shell_log("选择芯片 → 编辑代码 → F5 仿真运行 / F6 编译出 HEX / F7 串口烧录。点右上角“芯片”按钮可搜索全部 %d 个 STC 型号。"
-                       % len(all_devices()), theme.TEXT_MUTED)
+        self.shell_log("py51 Studio %s · 已加载 %d 个 STC 型号。" % (__version__, len(all_devices())), theme.TEXT_MUTED)
+        self.shell_log("选择芯片后，F5 运行仿真 / F6 生成 HEX / F7 串口烧录。", theme.TEXT_MUTED)
 
     # ==================================================================
     # 界面构建
@@ -131,19 +131,47 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+
+        # ---------- 活动栏（VS Code 风格） ----------
+        activity_bar = QWidget()
+        activity_bar.setObjectName("activityBar")
+        activity_bar.setFixedWidth(44)
+        av = QVBoxLayout(activity_bar)
+        av.setContentsMargins(0, 4, 0, 0)
+        av.setSpacing(0)
+        self.act_buttons: Dict[str, QToolButton] = {}
+        self.bottom_acts: Dict[int, QToolButton] = {}
+
+        def activity(key: str, text: str, tip: str, slot) -> QToolButton:
+            b = QToolButton()
+            b.setObjectName("activityBtn")
+            b.setText(text)
+            b.setToolTip(tip)
+            b.setCheckable(True)
+            b.clicked.connect(slot)
+            av.addWidget(b)
+            self.act_buttons[key] = b
+            return b
+
+        activity("explorer", "▤", "资源管理器 (Ctrl+Shift+E)", self.toggle_sidebar).setChecked(True)
+        body.addWidget(activity_bar)
+
         self.main_split = QSplitter(Qt.Orientation.Horizontal)
-        root.addWidget(self.main_split, 1)
+        body.addWidget(self.main_split, 1)
+        root.addLayout(body, 1)
 
         # ---------- 左侧：资源管理器 ----------
         left = QWidget()
+        left.setObjectName("sidePanel")
         left.setMinimumWidth(190)
-        left.setStyleSheet("background:%s;" % theme.BG_PANEL)
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
         lv.setSpacing(0)
-        head = QLabel("  资源管理器")
-        head.setStyleSheet("padding:9px 8px; color:%s; font-weight:bold; border-bottom:1px solid %s;"
-                           % (theme.TEXT_MUTED, theme.BORDER))
+        head = QLabel("资源管理器")
+        head.setObjectName("sideHeader")
         lv.addWidget(head)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
@@ -166,6 +194,7 @@ class MainWindow(QMainWindow):
 
         # ---------- 右侧：编辑器 + 底部面板 ----------
         right_split = QSplitter(Qt.Orientation.Vertical)
+        self.right_split = right_split
         self.main_split.addWidget(right_split)
 
         self.tabwidget = QTabWidget()
@@ -189,13 +218,12 @@ class MainWindow(QMainWindow):
         self.shell.setReadOnly(True)
         self.shell.setObjectName("shellOut")
         self.shell.setFont(QFont("Consolas", 10))
-        self.shell.setStyleSheet("background:%s; border:none;" % theme.BG_INPUT)
         sv.addWidget(self.shell, 1)
         in_row = QHBoxLayout()
         in_row.setContentsMargins(8, 6, 8, 8)
         in_row.setSpacing(6)
         prompt = QLabel(">>>")
-        prompt.setStyleSheet("color:%s; font-family:Consolas; font-weight:bold;" % theme.GREEN)
+        prompt.setObjectName("shellPrompt")
         self.shell_input = QLineEdit()
         self.shell_input.setPlaceholderText("输入一行 Python 在模拟器中运行（表达式会自动 print），回车执行；↑↓ 可翻历史")
         self.shell_input.setFont(QFont("Consolas", 10))
@@ -209,7 +237,7 @@ class MainWindow(QMainWindow):
         in_row.addWidget(self.shell_input, 1)
         in_row.addWidget(btn_clear)
         sv.addLayout(in_row)
-        self.shell_tab_index = self.bottom.addTab(shell_w, "Shell / 输出")
+        self.shell_tab_index = self.bottom.addTab(shell_w, "输出")
 
         # --- 问题 ---
         prob_w = QWidget()
@@ -237,7 +265,7 @@ class MainWindow(QMainWindow):
         self.mon_toggle.setCheckable(True)
         self.mon_toggle.clicked.connect(self.toggle_monitor)
         self.mon_info = QLabel("未打开")
-        self.mon_info.setStyleSheet("color:%s;" % theme.TEXT_MUTED)
+        self.mon_info.setObjectName("mutedLabel")
         self.mon_hex = QCheckBox("HEX 显示")
         self.mon_autoscroll = QCheckBox("自动滚动")
         self.mon_autoscroll.setChecked(True)
@@ -250,9 +278,9 @@ class MainWindow(QMainWindow):
         mrow.addWidget(btn_mon_clear)
         mv.addLayout(mrow)
         self.mon_text = QPlainTextEdit()
+        self.mon_text.setObjectName("serialText")
         self.mon_text.setReadOnly(True)
         self.mon_text.setFont(QFont("Consolas", 10))
-        self.mon_text.setStyleSheet("background:%s; border:1px solid %s; border-radius:4px;" % (theme.BG_INPUT, theme.BORDER))
         mv.addWidget(self.mon_text, 1)
         send_row = QHBoxLayout()
         send_row.setSpacing(6)
@@ -276,11 +304,21 @@ class MainWindow(QMainWindow):
         iv = QVBoxLayout(info_w)
         iv.setContentsMargins(8, 8, 8, 8)
         self.info_text = QTextEdit()
+        self.info_text.setObjectName("infoText")
         self.info_text.setReadOnly(True)
-        self.info_text.setStyleSheet("background:%s; border:1px solid %s; border-radius:4px; padding:8px;"
-                                     % (theme.BG_INPUT, theme.BORDER))
         iv.addWidget(self.info_text)
         self.info_tab_index = self.bottom.addTab(info_w, "芯片信息")
+
+        for idx, key, glyph, tip in (
+            (self.shell_tab_index, "output", "▷", "输出面板 (Ctrl+J)"),
+            (self.problem_tab_index, "problems", "◇", "问题"),
+            (self.mon_tab_index, "serial", "⇄", "串口监视器"),
+            (self.info_tab_index, "device", "ⓘ", "芯片信息"),
+        ):
+            btn = activity(key, glyph, tip, lambda _checked=False, i=idx, k=key: self.show_bottom(i, k))
+            self.bottom_acts[idx] = btn
+        av.addStretch(1)
+        activity("theme", "◐", "切换主题", self.cycle_theme)
 
         right_split.setStretchFactor(0, 5)
         right_split.setStretchFactor(1, 2)
@@ -291,7 +329,7 @@ class MainWindow(QMainWindow):
 
     def _build_menu(self) -> None:
         mb = self.menuBar()
-        m_file = mb.addMenu("文件(&F)")
+        m_file = mb.addMenu("文件")
         self._act(m_file, "新建", "Ctrl+N", self.new_file)
         self._act(m_file, "打开文件…", "Ctrl+O", self.open_file_dialog)
         self._act(m_file, "打开文件夹…", None, self.choose_workspace)
@@ -302,7 +340,7 @@ class MainWindow(QMainWindow):
         self._act(m_file, "关闭当前标签", "Ctrl+W", lambda: self.close_tab(self.tabwidget.currentIndex()))
         self._act(m_file, "退出", "Alt+F4", self.close)
 
-        m_edit = mb.addMenu("编辑(&E)")
+        m_edit = mb.addMenu("编辑")
         self._act(m_edit, "撤销", "Ctrl+Z", lambda: self._ed_call("undo"))
         self._act(m_edit, "重做", "Ctrl+Y", lambda: self._ed_call("redo"))
         m_edit.addSeparator()
@@ -314,21 +352,37 @@ class MainWindow(QMainWindow):
         self._act(m_edit, "切换注释", "Ctrl+/", lambda: self.current_editor() and self.current_editor().toggle_comment())
         self._act(m_edit, "跳转到行…", "Ctrl+G", self.goto_line_dialog)
 
-        m_run = mb.addMenu("运行(&R)")
+        m_view = mb.addMenu("视图")
+        self._act(m_view, "资源管理器", "Ctrl+Shift+E", self.toggle_sidebar)
+        self._act(m_view, "底部面板", "Ctrl+J", self.toggle_panel)
+        m_view.addSeparator()
+        m_theme = m_view.addMenu("主题")
+        group = QActionGroup(self)
+        group.setExclusive(True)
+        self.theme_actions: Dict[str, QAction] = {}
+        for name in theme.THEME_ORDER:
+            act = QAction(name, self)
+            act.setCheckable(True)
+            act.triggered.connect(lambda _checked=False, n=name: self.set_theme(n))
+            group.addAction(act)
+            m_theme.addAction(act)
+            self.theme_actions[name] = act
+
+        m_run = mb.addMenu("运行")
         self._act(m_run, "运行（内置仿真）", "F5", self.run_sim)
         self._act(m_run, "编译生成 HEX", "F6", self.compile_only)
         self._act(m_run, "编译并烧录", "F7", self.flash)
         m_run.addSeparator()
         self._act(m_run, "停止", "Shift+F5", self.stop_all)
 
-        m_tool = mb.addMenu("工具(&T)")
+        m_tool = mb.addMenu("工具")
         self._act(m_tool, "选择芯片型号…", "Ctrl+Shift+C", self.choose_chip)
-        self._act(m_tool, "串口监视器", None, lambda: self.bottom.setCurrentIndex(self.mon_tab_index))
+        self._act(m_tool, "串口监视器", None, lambda: self.show_bottom(self.mon_tab_index, "serial"))
         self._act(m_tool, "刷新串口列表", None, self.refresh_ports)
         m_tool.addSeparator()
         self._act(m_tool, "语法速查", "F1", self.show_syntax_help)
 
-        m_help = mb.addMenu("帮助(&H)")
+        m_help = mb.addMenu("帮助")
         self._act(m_help, "语法速查", None, self.show_syntax_help)
         self._act(m_help, "运行环境自检…", None, self.run_self_check)
         self._act(m_help, "关于 py51 Studio", None, self.show_about)
@@ -345,7 +399,6 @@ class MainWindow(QMainWindow):
         tb = QToolBar("主工具栏")
         tb.setMovable(False)
         tb.setIconSize(QSize(16, 16))
-        tb.setStyleSheet("QToolBar { spacing: 5px; }")
         self.addToolBar(tb)
         self.toolbar = tb
 
@@ -363,12 +416,12 @@ class MainWindow(QMainWindow):
         tb.addSeparator()
 
         self.chip_btn = QToolButton()
+        self.chip_btn.setObjectName("chipButton")
         self.chip_btn.setToolTip("点击选择 STC 单片机型号（支持搜索）")
-        self.chip_btn.setStyleSheet("font-weight:bold; padding:4px 10px;")
         self.chip_btn.clicked.connect(self.choose_chip)
         tb.addWidget(self.chip_btn)
 
-        tb.addWidget(QLabel(" 时钟 "))
+        tb.addWidget(QLabel("时钟"))
         self.clock_combo = QComboBox()
         self.clock_combo.setEditable(True)
         self.clock_combo.addItems(["11.0592", "12", "22.1184", "24", "27", "30", "33.1776", "35", "36", "40"])
@@ -376,9 +429,9 @@ class MainWindow(QMainWindow):
         self.clock_combo.setToolTip("IRC 时钟频率（MHz），用于计算串口波特率与延时")
         self.clock_combo.currentTextChanged.connect(self.on_clock_changed)
         tb.addWidget(self.clock_combo)
-        tb.addWidget(QLabel("MHz "))
+        tb.addWidget(QLabel("MHz"))
 
-        tb.addWidget(QLabel(" 波特率 "))
+        tb.addWidget(QLabel("波特率"))
         self.baud_combo = QComboBox()
         self.baud_combo.setEditable(True)
         self.baud_combo.addItems(["9600", "19200", "28800", "38400", "57600", "115200", "230400"])
@@ -387,45 +440,46 @@ class MainWindow(QMainWindow):
         self.baud_combo.currentTextChanged.connect(self.on_baud_changed)
         tb.addWidget(self.baud_combo)
 
-        tb.addWidget(QLabel(" 串口 "))
+        tb.addWidget(QLabel("串口"))
         self.port_combo = QComboBox()
         self.port_combo.setFixedWidth(86)
         self.port_combo.setToolTip("烧录/串口监视使用的串口")
         tb.addWidget(self.port_combo)
-        btn("⟳", "刷新串口列表", self.refresh_ports)
+        btn("刷新", "刷新串口列表", self.refresh_ports)
         tb.addSeparator()
 
         self.run_btn = QToolButton()
         self.run_btn.setObjectName("runBtn")
-        self.run_btn.setText("▶ 运行")
+        self.run_btn.setText("运行")
         self.run_btn.setToolTip("在内置 8051 模拟器中运行当前代码 (F5)")
         self.run_btn.clicked.connect(self.run_sim)
         tb.addWidget(self.run_btn)
 
         self.build_btn = QToolButton()
-        self.build_btn.setText("⚙ 编译")
+        self.build_btn.setText("编译")
         self.build_btn.setToolTip("编译生成 Intel HEX 文件 (F6)")
         self.build_btn.clicked.connect(self.compile_only)
         tb.addWidget(self.build_btn)
 
         self.flash_btn = QToolButton()
         self.flash_btn.setObjectName("flashBtn")
-        self.flash_btn.setText("⚡ 烧录")
+        self.flash_btn.setText("烧录")
         self.flash_btn.setToolTip("编译并通过串口 ISP 烧录到单片机 (F7)：点击后请给目标板重新上电")
         self.flash_btn.clicked.connect(self.flash)
         tb.addWidget(self.flash_btn)
 
         self.stop_btn = QToolButton()
-        self.stop_btn.setText("■ 停止")
+        self.stop_btn.setText("停止")
         self.stop_btn.setToolTip("停止当前仿真 / 烧录 (Shift+F5)")
         self.stop_btn.clicked.connect(self.stop_all)
         tb.addWidget(self.stop_btn)
 
     def _build_statusbar(self) -> None:
         sb = QStatusBar()
+        sb.setObjectName("mainStatus")
         self.setStatusBar(sb)
         self.lbl_state = QLabel("就绪")
-        self.lbl_state.setStyleSheet("color:%s;" % theme.GREEN)
+        self.lbl_state.setStyleSheet("color:%s;" % theme.STATUS_OK)
         sb.addWidget(self.lbl_state, 1)
         self.lbl_chip = QLabel("")
         self.lbl_flash = QLabel("")
@@ -437,6 +491,49 @@ class MainWindow(QMainWindow):
         sb.addPermanentWidget(self.lbl_chip)
         sb.addPermanentWidget(self.lbl_flash)
         sb.addPermanentWidget(self.lbl_pos)
+
+    # ---------- 视图与主题 ----------
+    def toggle_sidebar(self) -> None:
+        panel = self.main_split.widget(0)
+        visible = not panel.isVisible()
+        panel.setVisible(visible)
+        self.act_buttons["explorer"].setChecked(visible)
+
+    def toggle_panel(self) -> None:
+        visible = not self.bottom.isVisible()
+        self.bottom.setVisible(visible)
+        for idx, btn in self.bottom_acts.items():
+            btn.setChecked(visible and self.bottom.currentIndex() == idx)
+
+    def show_bottom(self, index: int, key: Optional[str] = None) -> None:
+        self.bottom.setVisible(True)
+        self.bottom.setCurrentIndex(index)
+        for idx, btn in self.bottom_acts.items():
+            btn.setChecked(idx == index)
+        if key and key in self.act_buttons:
+            self.act_buttons[key].setChecked(True)
+
+    def set_theme(self, name: str, persist: bool = True) -> None:
+        if name not in theme.THEMES:
+            name = "深色"
+        self.theme_name = name
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(theme.apply_theme(name))
+        for key, act in getattr(self, "theme_actions", {}).items():
+            act.setChecked(key == name)
+        for tab in self.tabs:
+            editor = tab["editor"]
+            if hasattr(editor, "apply_theme"):
+                editor.apply_theme()
+        self.lbl_state.setStyleSheet("color:%s;" % getattr(self, "_state_color", theme.STATUS_OK))
+        if persist:
+            self.settings.setValue("theme", name)
+
+    def cycle_theme(self) -> None:
+        names = theme.THEME_ORDER
+        idx = names.index(self.theme_name) if self.theme_name in names else 0
+        self.set_theme(names[(idx + 1) % len(names)])
 
     # ==================================================================
     # 设置持久化
@@ -580,7 +677,7 @@ class MainWindow(QMainWindow):
             return
         tab["modified"] = modified
         idx = self.tabs.index(tab)
-        self.tabwidget.setTabText(idx, ("● " if modified else "") + tab["name"])
+        self.tabwidget.setTabText(idx, ("* " if modified else "") + tab["name"])
 
     def close_tab(self, index: int) -> None:
         if not (0 <= index < len(self.tabs)):
@@ -620,7 +717,18 @@ class MainWindow(QMainWindow):
         if ok:
             ed.goto_line(n)
 
-    def _set_state(self, text: str, color: str = theme.TEXT_MUTED) -> None:
+    def _set_state(self, text: str, color: Optional[str] = None) -> None:
+        if color is None:
+            color = theme.STATUS_TEXT
+        elif color == theme.GREEN:
+            color = theme.STATUS_OK
+        elif color == theme.YELLOW:
+            color = theme.STATUS_WARN
+        elif color == theme.RED:
+            color = theme.STATUS_ERR
+        elif color in (theme.ACCENT, theme.TEXT_MUTED):
+            color = theme.STATUS_TEXT
+        self._state_color = color
         self.lbl_state.setText(text)
         self.lbl_state.setStyleSheet("color:%s;" % color)
 
@@ -664,7 +772,7 @@ class MainWindow(QMainWindow):
                 if os.path.isdir(full):
                     if fn.startswith(".") or fn == "__pycache__":
                         continue
-                    sub = QTreeWidgetItem(["📁 " + fn])
+                    sub = QTreeWidgetItem([fn])
                     sub.setData(0, Qt.ItemDataRole.UserRole, None)
                     ws_root.addChild(sub)
                     try:
@@ -700,7 +808,7 @@ class MainWindow(QMainWindow):
 
     def _apply_device(self, device: Device, keep_clock: bool = False) -> None:
         self.device = device
-        self.chip_btn.setText("芯片: %s ▾" % device.name)
+        self.chip_btn.setText("芯片: %s" % device.name)
         if not keep_clock:
             self.clock_mhz = device.clock_mhz
             self.baud = default_baud(device)
@@ -714,7 +822,7 @@ class MainWindow(QMainWindow):
         for b in (self.run_btn, self.build_btn, self.flash_btn):
             b.setEnabled(enabled)
         if not device.supported:
-            self.shell_log("⚠ %s 是 %s 内核（非 8051），无法编译；仅可查看参数。请选择 STC89/90/12/15/8 系列。"
+            self.shell_log("[提示] %s 是 %s 内核（非 8051），无法编译；仅可查看参数。请选择 STC89/90/12/15/8 系列。"
                            % (device.name, device.core), theme.RED)
         self.lbl_chip.setText("%s · Flash %s · XRAM %d" % (
             device.name, ("%dK" % (device.flash // 1024)) if device.flash % 1024 == 0 else "%.1fK" % (device.flash / 1024.0),
@@ -850,7 +958,7 @@ class MainWindow(QMainWindow):
         if tab is None:
             return None
         if not self.device.supported:
-            self.shell_log("✗ %s 是 %s 内核，无法编译（仅支持 8051 内核 STC 型号）" % (self.device.name, self.device.core), theme.RED)
+            self.shell_log("[错误] %s 是 %s 内核，无法编译（仅支持 8051 内核 STC 型号）" % (self.device.name, self.device.core), theme.RED)
             return None
         if self.sim_worker and self.sim_worker.isRunning():
             self.shell_log("当前有仿真正在运行，请先停止。", theme.YELLOW)
@@ -868,7 +976,7 @@ class MainWindow(QMainWindow):
         self.bottom.setCurrentIndex(self.shell_tab_index)
         src = tab["editor"].toPlainText()
         name = tab["name"]
-        self.shell_log("▶ 运行 %s  [%s @ %.4g MHz, %d bps, 内置 8051 仿真]" % (name, self.device.name, self.clock_mhz, self.baud),
+        self.shell_log("[运行] %s  [%s @ %.4g MHz, %d bps, 内置 8051 仿真]" % (name, self.device.name, self.clock_mhz, self.baud),
                        theme.ACCENT)
         self.clear_problems()
         self._set_busy(True)
@@ -882,7 +990,7 @@ class MainWindow(QMainWindow):
         self._set_busy(False)
         if not data.get("ok"):
             err = data["error"]
-            self.shell_log("✗ 编译失败：" + err["msg"], theme.RED)
+            self.shell_log("[错误] 编译失败：" + err["msg"], theme.RED)
             self.set_problems(err)
             self._set_state("编译失败", theme.RED)
             return
@@ -892,7 +1000,7 @@ class MainWindow(QMainWindow):
             self.shell_log_raw(out.rstrip("\n"))
         b = res.build
         self.last_build = b
-        tail = "■ 仿真结束：%s，机器周期 %d" % ("程序已停机" if res.halted else "达到最大仿真周期（可能是 while True 循环）", res.cycles)
+        tail = "[完成] 仿真结束：%s，机器周期 %d" % ("程序已停机" if res.halted else "达到最大仿真周期（可能是 while True 循环）", res.cycles)
         self.shell_log(tail, theme.TEXT_MUTED)
         self.shell_log("  资源占用：Flash %d/%d 字节（%.1f%%），XRAM %d/%d 字节，串口实际 %.0f bps"
                        % (b.code_size, b.code_limit, b.flash_usage_pct, b.xram_used, b.xram_limit, b.actual_baud),
@@ -961,7 +1069,7 @@ class MainWindow(QMainWindow):
         if self.build_worker and self.build_worker.isRunning():
             return
         self.bottom.setCurrentIndex(self.shell_tab_index)
-        self.shell_log("⚙ 编译 %s → %s" % (tab["name"], self.device.name), theme.ACCENT)
+        self.shell_log("[编译] %s → %s" % (tab["name"], self.device.name), theme.ACCENT)
         self.clear_problems()
         self._set_busy(True)
         self._set_state("编译中…", theme.YELLOW)
@@ -973,7 +1081,7 @@ class MainWindow(QMainWindow):
 
     def on_build_failed(self, err: Dict) -> None:
         self._set_busy(False)
-        self.shell_log("✗ 编译失败：" + err["msg"], theme.RED)
+        self.shell_log("[错误] 编译失败：" + err["msg"], theme.RED)
         self.set_problems(err)
         self._set_state("编译失败", theme.RED)
 
@@ -993,10 +1101,10 @@ class MainWindow(QMainWindow):
             with open(hex_path, "w", encoding="ascii", newline="\n") as fh:
                 fh.write(res.hex_text)
         except OSError as exc:
-            self.shell_log("✗ 写入 HEX 失败：%s" % exc, theme.RED)
+            self.shell_log("[错误] 写入 HEX 失败：%s" % exc, theme.RED)
             self._set_state("写入失败", theme.RED)
             return
-        self.shell_log("✓ 编译成功（%s 后端）" % res.backend, theme.GREEN)
+        self.shell_log("编译成功（%s 后端）" % res.backend, theme.GREEN)
         self.shell_log("  Flash：%d / %d 字节（%.1f%%） = 运行时 %d + 用户字节码 %d"
                        % (res.code_size, res.code_limit, res.flash_usage_pct, res.runtime_size, res.bytecode_size))
         self.shell_log("  XRAM ：%d / %d 字节（%.1f%%）" % (res.xram_used, res.xram_limit, res.ram_usage_pct))
@@ -1022,14 +1130,14 @@ class MainWindow(QMainWindow):
         port = self.port_combo.currentText().strip()
         if not port:
             self.bottom.setCurrentIndex(self.shell_tab_index)
-            self.shell_log("✗ 未选择串口：请先连接 USB 转串口模块，在工具栏“串口”下拉框选择端口后重试。", theme.RED)
+            self.shell_log("[错误] 未选择串口：请先连接 USB 转串口模块，在工具栏“串口”下拉框选择端口后重试。", theme.RED)
             self.refresh_ports()
             return
         if self.monitor is not None and self.monitor.isRunning():
             self.mon_toggle.setChecked(False)
             self.toggle_monitor(False)
         self.bottom.setCurrentIndex(self.shell_tab_index)
-        self.shell_log("⚡ 开始烧录：%s → %s @ %s（%d bps）" % (tab["name"], self.device.name, port, self.baud), theme.ACCENT)
+        self.shell_log("[烧录] %s → %s @ %s（%d bps）" % (tab["name"], self.device.name, port, self.baud), theme.ACCENT)
         self.shell_log("  提示：点击后请立即给目标板断电再重新上电，单片机将在冷启动时进入 ISP 下载模式。", theme.YELLOW)
         self.clear_problems()
         self._set_busy(True)
@@ -1052,10 +1160,10 @@ class MainWindow(QMainWindow):
         self.progress.setVisible(False)
         self._set_busy(False)
         if ok:
-            self.shell_log("✓ " + msg, theme.GREEN)
+            self.shell_log(msg, theme.GREEN)
             self._set_state("烧录完成", theme.GREEN)
         else:
-            self.shell_log("✗ 烧录失败：" + msg, theme.RED)
+            self.shell_log("[错误] 烧录失败：" + msg, theme.RED)
             self.shell_log("  如果握手失败：确认串口正确、TXD/RXD 交叉、目标板冷启动上电；也可用官方 STC-ISP 烧录 F6 生成的 HEX。",
                            theme.TEXT_MUTED)
             self._set_state("烧录失败", theme.RED)
@@ -1084,7 +1192,7 @@ class MainWindow(QMainWindow):
         if not silent:
             self._set_busy(False)
             if stopped:
-                self.shell_log("■ 已停止当前任务", theme.YELLOW)
+                self.shell_log("已停止当前任务", theme.YELLOW)
                 self._set_state("已停止")
 
     # ---------------- 串口监视器 ----------------
@@ -1095,7 +1203,7 @@ class MainWindow(QMainWindow):
             port = self.port_combo.currentText().strip()
             if not port:
                 self.mon_toggle.setChecked(False)
-                QMessageBox.information(self, "串口监视器", "没有可用串口，请先连接设备并点击 ⟳ 刷新。")
+                QMessageBox.information(self, "串口监视器", "没有可用串口，请先连接设备并点击“刷新”。")
                 return
             if self.flash_worker is not None and self.flash_worker.isRunning():
                 self.mon_toggle.setChecked(False)
@@ -1132,7 +1240,7 @@ class MainWindow(QMainWindow):
         self.mon_toggle.setText("打开串口")
         self.mon_info.setText("未打开")
         self.monitor = None
-        self.shell_log("✗ " + msg, theme.RED)
+        self.shell_log("[错误] " + msg, theme.RED)
 
     def monitor_send(self) -> None:
         if self.monitor is None or not self.monitor.isRunning():
@@ -1152,9 +1260,9 @@ class MainWindow(QMainWindow):
         dlg.resize(720, 620)
         lay = QVBoxLayout(dlg)
         view = QTextEdit()
+        view.setObjectName("helpText")
         view.setReadOnly(True)
         view.setHtml(SYNTAX_HELP)
-        view.setStyleSheet("background:%s; border:1px solid %s; border-radius:6px; padding:10px;" % (theme.BG_INPUT, theme.BORDER))
         lay.addWidget(view)
         btn = QPushButton("知道了")
         btn.setObjectName("primary")

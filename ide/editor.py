@@ -97,6 +97,12 @@ class CodeEditor(QPlainTextEdit):
         if text:
             self.setPlainText(text)
 
+    def apply_theme(self) -> None:
+        """主题切换后刷新语法高亮、行号区与当前行底色。"""
+        self.highlighter = PythonHighlighter(self.document())
+        self.line_number_area.update()
+        self.highlight_current_line()
+
     # ---- 行号区 ----
     def line_number_area_width(self) -> int:
         digits = max(3, len(str(max(1, self.blockCount()))))
@@ -128,7 +134,7 @@ class CodeEditor(QPlainTextEdit):
         current_line = self.textCursor().blockNumber()
         while block.isValid() and top <= event.rect().bottom():
             if block.isVisible() and bottom >= event.rect().top():
-                color = QColor(theme.TEXT) if number == current_line else QColor("#6b7078")
+                color = QColor(theme.TEXT) if number == current_line else QColor(theme.LINE_NUMBER_MUTED)
                 painter.setPen(color)
                 painter.setFont(self.font())
                 painter.drawText(0, top, self.line_number_area.width() - 8, self.fontMetrics().height(),
@@ -143,7 +149,7 @@ class CodeEditor(QPlainTextEdit):
         extra = []
         if not self.isReadOnly():
             sel = QTextEdit.ExtraSelection()
-            sel.format.setBackground(QColor("#26282d"))
+            sel.format.setBackground(QColor(theme.CURRENT_LINE))
             sel.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
             sel.cursor = self.textCursor()
             sel.cursor.clearSelection()

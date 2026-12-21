@@ -262,6 +262,28 @@ class TestIdeSmoke(unittest.TestCase):
             win.stop_all(silent=True)
             win.close()
 
+    def test_10_theme_and_view(self):
+        from ide import theme
+        win = self.make_window()
+        try:
+            for name in ("浅色", "高对比", "深色"):
+                win.set_theme(name)
+                self.assertEqual(win.theme_name, name)
+                self.assertTrue(win.theme_actions[name].isChecked())
+                self.assertGreater(len(self.app.styleSheet()), 1000)
+            before = win.main_split.widget(0).isVisible()
+            win.toggle_sidebar()
+            self.assertNotEqual(win.main_split.widget(0).isVisible(), before)
+            win.toggle_sidebar()
+            self.assertEqual(win.main_split.widget(0).isVisible(), before)
+            win.show_bottom(win.mon_tab_index, "serial")
+            self.assertTrue(win.bottom.isVisible())
+            self.assertEqual(win.bottom.currentIndex(), win.mon_tab_index)
+            win.set_theme("深色")
+        finally:
+            win.settings.clear()
+            win.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

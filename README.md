@@ -6,12 +6,12 @@
 
 把 `.py` 源码编译成标准 Intel HEX，内置 8051 仿真器与 STC 串口 ISP 烧录 —— 像 Thonny 一样简单，但更现代。
 
-[![Version](https://img.shields.io/badge/version-1.1.1-blue.svg)](../../releases/latest)
+[![Version](https://img.shields.io/badge/version-1.1.2-blue.svg)](../../releases/latest)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Qt](https://img.shields.io/badge/Qt-6.12-41CD52?logo=qt&logoColor=white)](https://www.qt.io/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white)](../../releases/latest)
 [![Dependencies](https://img.shields.io/badge/dependencies-bundled-success)](#-零依赖安装即用)
-[![Tests](https://img.shields.io/badge/tests-51%20passed-brightgreen)](#-测试)
+[![Tests](https://img.shields.io/badge/tests-62%20passed-brightgreen)](#-测试)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [下载安装包](../../releases/latest) · [快速开始](#-快速开始) · [语言支持](#-支持的语言子集) · [芯片列表](#-芯片支持) · [常见问题](#-常见问题)
@@ -30,6 +30,7 @@
 - [零依赖：安装即用](#-零依赖安装即用)
 - [快速开始](#-快速开始)
 - [支持的语言子集](#-支持的语言子集)
+- [内置常用库](#-内置常用库)
 - [芯片支持](#-芯片支持)
 - [编译原理与内存布局](#-编译原理与内存布局)
 - [烧录说明（实验性）](#-烧录说明实验性)
@@ -63,9 +64,17 @@ flowchart LR
 > 适合场景：单片机入门教学、电子 DIY、小家电/玩具控制、低成本 8051 项目原型验证。
 > 不适合场景：需要浮点运算、复杂数据结构、RTOS 或中断驱动的高实时项目（见[已知限制](#-已知限制)）。
 
+### 🆕 1.1.2 更新
+
+- 新增 **54 个内置常用库**（`py51/lib/*.py`）：`import ssd1306`、`from math import gcd`、`import lcd1602`、`import dht11` 等**直接调用即可**，无需安装或拷贝任何库文件；编译器按需把库内联进程序，只有真正调用的函数才生成字节码。
+- 覆盖显示（SSD1306 OLED、LCD1602/2004、MAX7219、HT1621、TM1637）、通信（软件 I2C/SPI、单总线、软件串口、Modbus 校验）、传感器（DS18B20、DHT11/22、HC-SR04、BH1750、MPU6050、HX711、红外、旋转编码器）、执行器（舵机、步进电机、WS2812、软件 PWM、蜂鸣器）、存储与时钟（EEPROM、DS1302、DS3231）以及数学/算法/数据结构工具库。
+- 运行时新增 Flash 常量表读取（`TLOAD8/TLOAD16`）与 XRAM 字节数组（`bytearray(n)` 及 `LOAD8/STORE8`）指令，使常量元组/字符串支持运行时下标访问，库与用户程序都能使用小型缓冲区。
+- **界面重写与优化**：左侧新增「内置库」面板（分类浏览、搜索、函数列表、示例代码一键新建/插入/复制），新增无文件时的欢迎页，重构活动栏、侧栏与主题样式；按 `Ctrl+Shift+L` 打开内置库，`Ctrl+Shift+E` 切换资源管理器。
+- 新增示例 `examples/library_demo.py`、`examples/oled_demo.py`；运行环境自检新增「内置常用库」检查项（共 8 项）。
+
 ### 🆕 1.1.1 更新
 
-- 界面改为 **VS Code 风格**：左侧活动栏、资源管理器侧栏、多标签编辑器、底部面板与蓝色状态栏；支持 `Ctrl+Shift+E` 切换侧栏、`Ctrl+J` 切换底部面板。
+- 界面布局优化：左侧活动栏、资源管理器侧栏、多标签编辑器、底部面板与蓝色状态栏；支持 `Ctrl+Shift+E` 切换侧栏、`Ctrl+J` 切换底部面板。
 - 新增**主题切换**：深色 / 浅色 / 高对比三套配色，可在「视图 → 主题」或活动栏底部按钮切换，设置自动保存；语法高亮、行号与启动页同步跟随主题。
 - 清理界面中的 emoji 与宣传式文案，改为更克制、专业的编辑器风格。
 - `history/v1.1.0/` 保存了 1.1.0 版本的完整源码快照，便于对照与回溯；当前开发代码仍在仓库根目录。
@@ -81,7 +90,8 @@ flowchart LR
 
 | 模块 | 说明 |
 | --- | --- |
-| 🖥 **图形 IDE** | PySide6 深色界面：VS Code 风格活动栏 + 资源管理器 + 多标签编辑器 + 底部面板 + 状态栏；支持深色 / 浅色 / 高对比三套主题；代码编辑（行号、语法高亮、自动缩进、`Ctrl+/` 注释）、问题面板、串口监视器、芯片信息面板 |
+| 🖥 **图形 IDE** | PySide6 深色界面：活动栏 + 资源管理器 / 内置库侧栏 + 多标签编辑器 + 底部面板 + 状态栏 + 欢迎页；支持深色 / 浅色 / 高对比三套主题；代码编辑（行号、语法高亮、自动缩进、`Ctrl+/` 注释）、问题面板、串口监视器、芯片信息面板 |
+| 📚 **内置常用库** | **54 个常用库**直接 `import` 调用：ssd1306、lcd1602/2004、i2c、spi、dht11/22、ds18b20、servo、pid、crc、base64 等；IDE 内置库面板可搜索、查看函数与示例，一键新建/插入代码 |
 | 🔌 **芯片库** | 内置 **175 个 STC 型号**（STC89/90/12/15/8A/8G/8H/8C/32），可搜索选择，按型号自动适配 Flash / XRAM / 串口 / 时钟 |
 | 🧩 **自研编译器** | 基于 `ast` 的 Python 子集编译器 → 16 位栈式虚拟机字节码；内置 8051 汇编器与运行时，**直出 Intel HEX** |
 | 🧮 **编译期常量折叠** | 只赋值一次的常量、元组/列表/字典/字符串、f-string、解包、展开循环与纯函数调用在**编译阶段直接算好**：不占 XRAM、不生成多余字节码 |
@@ -101,7 +111,7 @@ flowchart LR
 | :---: |
 | ![安装版运行效果](docs/screenshot_installed.png) |
 
-界面采用 VS Code 风格布局：左侧活动栏与资源管理器、中间多标签编辑器、底部面板与蓝色状态栏。主题可在「视图 → 主题」中切换为深色、浅色或高对比，语法高亮与启动页会同步更新。
+界面采用现代化编辑器布局：左侧活动栏与「文件 / 内置库」侧栏、中间多标签编辑器（无文件时显示欢迎页）、底部面板与状态栏。主题可在「视图 → 主题」中切换为深色、浅色或高对比，语法高亮与启动页会同步更新。
 
 ## 📦 零依赖：安装即用
 
@@ -113,13 +123,13 @@ flowchart LR
 | Qt 6.12 / PySide6 6.12.1 | 图形界面框架、`qwindows.dll` 平台插件、MSVC 运行库（`MSVCP140*.dll`、`VCRUNTIME140*.dll`、`ucrtbase.dll`） |
 | pyserial 3.5 | 串口枚举、ISP 烧录、串口监视器 |
 | 编译器与运行时 | Python 子集编译器 + 8051 汇编器 + 虚拟机运行时 + 模拟器，**默认直出 HEX，不依赖 SDCC** |
-| 资源 | 应用图标、5 个示例程序、README |
+| 资源 | 应用图标、7 个示例程序、54 个内置库（`py51/lib`）、README |
 
 > 源码中的 `--backend c`（调用 SDCC）只是可选实验后端，图形界面与默认流程完全不使用它，因此发布包不需要 SDCC。
 
 ### 方式一：安装包（推荐）
 
-前往 [Releases](../../releases/latest) 下载 `py51Studio-Setup-1.1.1.exe`（约 19 MB）：
+前往 [Releases](../../releases/latest) 下载 `py51Studio-Setup-1.1.2.exe`（约 19 MB）：
 
 1. 欢迎页 → 选择安装目录（默认 `%LOCALAPPDATA%\Programs\py51Studio`，**按用户安装，无需管理员权限**）→ 安装（约 10 秒）→ 完成页可勾选“立即运行”。
 2. 自动创建开始菜单文件夹 `py51 Studio`（程序 + 卸载）和桌面快捷方式，并在“设置 → 应用 → 已安装的应用”注册卸载项。
@@ -127,8 +137,8 @@ flowchart LR
 4. 支持静默安装/卸载，便于批量部署：
 
 ```bat
-py51Studio-Setup-1.1.1.exe /S                            :: 静默安装到默认目录
-py51Studio-Setup-1.1.1.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指定目录（/D= 必须放在最后）
+py51Studio-Setup-1.1.2.exe /S                            :: 静默安装到默认目录
+py51Studio-Setup-1.1.2.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指定目录（/D= 必须放在最后）
 "%LOCALAPPDATA%\Programs\py51Studio\uninstall.exe" /S     :: 静默卸载
 ```
 
@@ -147,7 +157,7 @@ py51Studio-Setup-1.1.1.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指�
 
 安装或解压后，可以一键确认所有自带依赖完好：
 
-- **IDE 菜单**：`帮助 → 运行环境自检…`，逐项检查 Qt 图形库、pyserial、芯片型号库、示例与图标资源、编译器直出 HEX、内置 8051 仿真、串口烧录模块。
+- **IDE 菜单**：`帮助 → 运行环境自检…`，逐项检查 Qt 图形库、pyserial、芯片型号库、示例与图标资源、编译器直出 HEX、内置 8051 仿真、内置常用库、串口烧录模块。
 - **命令行**（自动化/排障）：
 
 ```bat
@@ -183,6 +193,7 @@ python run.py
 | 选择芯片 | 点击工具栏“芯片” | 打开可搜索的型号选择框，显示 Flash/SRAM/串口/ADC/协议等参数 |
 | 语法速查 | `F1` | 查看支持的语法、引脚编号规则等 |
 | 资源管理器 | `Ctrl+Shift+E` | 显示 / 隐藏左侧资源管理器 |
+| 内置库 | `Ctrl+Shift+L` | 打开左侧「内置库」面板，搜索、查看函数与示例代码 |
 | 底部面板 | `Ctrl+J` | 显示 / 隐藏输出、问题、串口与芯片信息面板 |
 
 工具栏还可设置**时钟（MHz）**与**波特率**：时钟用于计算串口波特率与 `sleep_ms/sleep_us` 延时；波特率用于 `print`/`UART` 与 ISP 烧录。
@@ -256,7 +267,7 @@ time.sleep_ms(100)
 | 语句 | 赋值 / 增量赋值 / 链式赋值 / 解包赋值、`if/elif/else`、`while`、`for i in range(...)`（支持负步长与变量步长）、`for x in 常量序列`、`break/continue`、`pass`、`return` |
 | 函数 | `def`，位置参数；参数全为常量且无副作用的纯函数会在**编译期直接求值**，不再生成函数代码；不支持默认参数、`*args`、`**kwargs`、递归、嵌套函数；函数内修改全局变量需写 `global` |
 | 内建 | `print(...)`（支持 `sep=`/`end=` 常量）、`abs()`、`int()`、`bool()`、`round()`、`range()`（仅 for 中）、常量参数下的 `len()` / `str()` / `repr()` / `min()` / `max()` / `chr()` / `ord()` |
-| 模块 | `time.sleep_ms(ms)`、`time.sleep_us(us)`、`machine.Pin`、`machine.UART`、`micropython.const` |
+| 模块 | `time.sleep_ms(ms)`、`time.sleep_us(us)`、`machine.Pin`、`machine.UART`、`micropython.const`；以及 **54 个内置库**（`import 库名` / `from 库名 import 函数`，见[内置常用库](#-内置常用库)） |
 | 入口 | `if __name__ == "__main__":` 直接展开执行；模块顶层代码总是顺序执行 |
 
 <details>
@@ -281,7 +292,7 @@ for i in range(4):                        # range(常量) 且长度 ≤ 32 时�
 - **纯函数折叠**：函数参数全是常量、函数体没有 `print` / 引脚 / 串口等副作用时，调用点直接算出结果；所有调用都在编译期折叠的函数**不会生成字节码**（示例见 `examples/lookup.py`）。
 - **循环展开**：`for x in T`（T 为常量元组/列表/字符串/字典）逐项展开；`for i in range(常量)` 在长度 ≤ 32 时展开，运行时变量循环变量语义保持不变。
 - **窥孔优化**：编译器会消去无用的压栈/弹栈、折叠常量算术与条件跳转。
-- **限制**：这些常量是“编译期值”，不能作为运行时变量传递或修改（`T[0] = 5`、`L.append()`、把常量元组传给需要运行时参数的函数都会给出明确报错）；运行时数据仍使用 16 位整数变量。
+- **限制**：这些常量是“编译期值”，不能作为运行时变量传递或修改（`T[0] = 5`、`L.append()`、把常量元组传给需要运行时参数的函数都会给出明确报错）；运行时数据仍使用 16 位整数变量（`bytearray(n)` 字节缓冲区除外，支持运行时下标读写）。
 
 </details>
 
@@ -314,6 +325,93 @@ c = u.read()             # 阻塞读取一个字节
 > 定时/延时为软件循环近似实现，精度约 ±5%，与时钟设置相关。
 
 </details>
+
+## 📚 内置常用库
+
+py51 Studio 内置 **54 个常用库**，源码位于 `py51/lib/*.py`（py51 子集编写）。**无需安装、无需拷贝文件，`import` 即可直接调用**：
+
+```python
+import ssd1306                 # OLED 显示
+ssd1306.init(12, 14)           # SDA=12, SCL=14
+ssd1306.clear()
+ssd1306.text(0, 0, "Hello")
+ssd1306.show()
+
+from math import gcd, map_range
+print(gcd(12, 18), map_range(512, 0, 1023, 0, 100))   # 6 50
+
+import crc
+print(crc.crc8("123456789"), crc.crc16("123456789"))  # 161 5868
+```
+
+工作原理：编译器在遇到 `import 库名` / `from 库名 import ...` 时读取库源码并按名字前缀**内联**到当前程序，只有真正被运行时调用的函数才会生成字节码；参数全为常量的纯库函数（如 `math.gcd`、`crc.crc8("...")`、`base64.encode("...")`）仍在**编译期直接求值**，不占 XRAM。也可以直接打开左侧「内置库」面板（`Ctrl+Shift+L`）搜索库、查看函数列表与示例，一键新建示例文件或插入代码。
+
+### 库列表
+
+| 分类 | 库 | 说明 |
+| --- | --- | --- |
+| 显示 | `ssd1306` | SSD1306 128×64 OLED（软件 I2C，1KB 显存、5×7 字库、`text/rect/pixel/show`） |
+| 显示 | `lcd1602` / `lcd2004` | LCD1602 / LCD2004 字符液晶（4 位并行，`print("...")` / `print_at(row, col, "...")` 逐字符展开） |
+| 显示 | `max7219` | MAX7219 LED 点阵 / 数码管（三线，`setup/clear/show_row`） |
+| 显示 | `ht1621` | HT1621 段码液晶驱动（`command/write/clear`） |
+| 显示 | `tm1637` | TM1637 四位七段数码管（`show_number/show_digits/brightness`） |
+| 显示 | `font` | 5×7 ASCII 点阵字库与查询函数 |
+| 通信 | `i2c` | 软件 I2C（`init/start/stop/write_byte/read_byte/write_reg/read_reg/probe`） |
+| 通信 | `spi` | 软件 SPI（`init/transfer/write/read`） |
+| 通信 | `onewire` | 单总线位模拟（`reset/write_byte/read_byte`） |
+| 通信 | `softuart` | 软件串口发送（`init(pin, baud)`、`write("文本")`、`write_byte`） |
+| 通信 | `pcf8574` | PCF8574 I2C 8 位 IO 扩展（`write/read/set_bit/clear_bit`） |
+| 传感器 | `ds18b20` | DS18B20 温度（`init(pin)`、`read_c10()` 单位 0.1°C、`read_c()`） |
+| 传感器 | `dht11` / `dht22` | DHT11 / DHT22 温湿度（`read()` 成功返回 1，结果在 `dht11.temp` / `dht11.humi`、`dht22.temp10` / `dht22.humi10`） |
+| 传感器 | `hcsr04` | HC-SR04 超声波测距（`init(trig, echo)`、`read_cm()`） |
+| 传感器 | `bh1750` | BH1750 光照强度（I2C，`read_lux()` / `read_lux10()`） |
+| 传感器 | `mpu6050` | MPU6050 六轴（I2C，`accel_x/y/z`、`gyro_x/y/z`、`temp_raw`、`who_am_i`） |
+| 传感器 | `hx711` | HX711 称重 ADC（`read_raw/set_offset/set_scale/read`） |
+| 传感器 | `ir` | NEC 红外遥控接收（`init(pin)`、`read_cmd()`） |
+| 传感器 | `keypad` | 4×4 矩阵键盘扫描（`init(8 个引脚)`、`scan()` 返回 0~15 / -1） |
+| 传感器 | `encoder` | 旋转编码器（`init(a, b)`、`update()`、`position()`） |
+| 执行器 | `servo` | 舵机（`init(pin)`、`write_deg(0..180)`、`hold(deg, ms)`） |
+| 执行器 | `stepper` | 28BYJ-48 步进电机（`init(4 相引脚)`、`step(steps, dir, delay_ms)`、`release()`） |
+| 执行器 | `ws2812` | WS2812 RGB 灯珠（`init(pin, count)`、`set_pixel/fill/show`，最多 32 颗） |
+| 执行器 | `pwm` | 软件 PWM（`pulse(pin, level, cycles)`、`blink`） |
+| 执行器 | `tone` | 蜂鸣器发声（`play(pin, freq, ms)`、`beep`、`siren`） |
+| 执行器 | `gpio` | GPIO 快捷操作（`write/read/toggle/pulse`） |
+| 存储/时钟 | `eeprom` | 24Cxx I2C EEPROM（`write_byte/read_byte/write_u16/read_u16`） |
+| 存储/时钟 | `ds3231` | DS3231 RTC（I2C，`seconds/minutes/hours/day/month/year/set_time/set_date/temp_c10`） |
+| 存储/时钟 | `ds1302` | DS1302 RTC（三线，`read_reg/write_reg/seconds/minutes/hours/set_time`） |
+| 数学 | `math` | 整数数学（`isqrt/gcd/lcm/clamp/sign/muldiv/map_range/lerp/min3/max3/pow_mod`） |
+| 数学 | `fixed` | Q8.8 定点数（`from_int/to_int/mul/div/sqrt/sin_deg/cos_deg`） |
+| 数学 | `bits` | 位操作（`set_bit/clear_bit/toggle_bit/test_bit/get_bits/set_bits/popcount/reverse8/parity`） |
+| 数学 | `bcd` | BCD 码转换（`to_bcd/from_bcd/bcd_add/to_bcd16/from_bcd16`） |
+| 数学 | `units` | 单位换算（`c_to_f10/adc_to_mv/adc_to_pct/us_to_cm/pulses_to_rpm/ms_to_hz`） |
+| 数学 | `random` | 伪随机数（`seed/randint/randrange/getrandbits/randbool`） |
+| 数学 | `vector` | 2D/3D 向量运算（`dot2/cross2/dist2_sq/dot3/manhattan3`） |
+| 数学 | `calendar` | 日期计算（`is_leap/days_in_month/day_of_year/day_of_week/valid_date/hms_to_sec`） |
+| 算法 | `crc` | CRC-8 / CRC-16 / 累加和 / XOR / LRC（常量字符串直接算，另有逐字节 `*_update`） |
+| 算法 | `checksum` | 校验和（`xor8/sum8/lrc/fletcher16` 及逐步更新函数） |
+| 算法 | `modbus` | Modbus RTU CRC-16（`crc16/crc16_step/crc_lo/crc_hi/check`） |
+| 算法 | `filter` | 数字滤波（`ema/avg3/median3/deadband/init/update`） |
+| 算法 | `pid` | PID 控制（`init/set_target/set_limits/reset/update`） |
+| 算法 | `base64` | Base64 编解码（`encode/decode`，编译期字符串求值） |
+| 算法 | `hexutil` | 十六进制工具（`to_hex/hex_byte/hex16/from_hex/nibble`） |
+| 算法 | `strutil` | 字符串工具（`reverse/upper/lower/strip/starts/ends/contains/count/replace/join` 等） |
+| 算法 | `sort` | 排序（运行时字节缓冲 `add/run/get`；常量序列 `asc/desc` 编译期完成） |
+| 算法 | `search` | 常量序列查找（`index/contains/count/max_of/min_of`） |
+| 算法 | `statistics` | 统计（`total/mean/median/span/min_of/max_of`） |
+| 数据结构 | `ringbuf` | 环形缓冲（`push/pop/peek/count/clear`，容量 64 字节） |
+| 数据结构 | `queue` | 定长队列（FIFO，16 个 16 位整数） |
+| 数据结构 | `stack` | 定长栈（LIFO，16 个 16 位整数） |
+| 系统 | `fmt` | 串口格式化输出（`write_hex_byte/write_hex16/write_bin8/write_uint/write_fixed/newline`） |
+
+### 使用说明与限制
+
+- **直接调用**：`import ssd1306` 后使用 `ssd1306.init(...)`；或 `from math import gcd` 后直接 `gcd(12, 18)`。字符串参数只支持常量字符串（如 `lcd1602.print("Hello")`、`softuart.write("Hi")`），编译器会按字符展开成逐字节/逐字符调用。
+- **引脚参数**：硬件类库统一接受**引脚号整数**（规则同 `Pin`：端口 × 8 + 位，如 12 = P1.4），库内部自行完成 GPIO 位模拟，不依赖硬件 I2C/SPI 外设；没有硬件外设的型号也能使用。
+- **XRAM 占用**：带缓冲的库在 `import` 时静态分配 XRAM：`ssd1306` 需 1024 字节（建议 STC8H8K64U 等 XRAM 充足的型号，STC89C52RC 仅 256 字节无法容纳）；`ws2812` 96 字节、`ringbuf` 64 字节、`queue`/`stack`/`sort` 32 字节。其余库仅占用少量变量。
+- **显示类库**：`ssd1306.text(x, y, "常量")`、`lcd1602.print("常量")`、`lcd1602.print_at(row, col, "常量")` 在编译期逐字符展开；绘制完成后需调用 `show()` 刷新到屏幕（LCD 为实时写入）。
+- **时序精度**：软件 I2C/SPI/单总线/WS2812 等由 GPIO 翻转 + `sleep_us` 实现，延时为软件循环近似，实际时序受主频与时钟设置影响；模拟器可验证逻辑与指令流程，但不能替代实机波形验证。
+- **纯函数常量求值**：`crc8("...")`、`base64.encode("...")`、`search.index(T, 20)`、`statistics.mean(T)` 等要求参数为常量，结果在编译期算出；参数为运行变量时请使用对应的运行时函数（如 `crc.crc8_update`、`sort` 缓冲）。
+- **未内置的库**：当前仅支持内置库内联，不支持从本地目录导入自定义模块；可将代码直接写在主程序中，或参考 `py51/lib/*.py` 的写法扩展内置库。
 
 ## 🔌 芯片支持
 
@@ -387,7 +485,7 @@ build_exe.bat          :: 生成图标 → PyInstaller 打包 → 便携版 zip
 build_installer.bat    :: 生成便携版 zip → NSIS 制作安装包（使用 tools\nsis 下的便携版 NSIS 3.10）
 ```
 
-产物位于 `dist/`：`py51Studio/`（可执行目录）、`py51Studio-win64.zip`、`py51Studio-Setup-1.1.1.exe`。
+产物位于 `dist/`：`py51Studio/`（可执行目录）、`py51Studio-win64.zip`、`py51Studio-Setup-1.1.2.exe`。
 
 ### 启动速度说明
 
@@ -405,8 +503,8 @@ python -m unittest tests.test_ide_smoke -v
 
 | 测试套件 | 用例数 | 覆盖内容 |
 | --- | :---: | --- |
-| `tests/test_py51.py` | 41 | 汇编器编码与错误、设备库、HEX 读写、编译器报错信息（含行号）、语义（算术/整除取整/逻辑/控制流/函数/global/Pin/UART/延时）、编译期常量（元组/列表/字典/字符串/f-string/解包/展开循环/纯函数折叠/常量传播）、构建与容量校验、示例程序仿真、C 代码生成、ISP 帧校验 |
-| `tests/test_ide_smoke.py` | 10 | IDE 离屏启动、编译、仿真、报错定位、Shell、芯片对话框、编辑器行为、运行环境自检、启动进度、截图、主题与视图切换 |
+| `tests/test_py51.py` | 50 | 汇编器编码与错误、设备库、HEX 读写、编译器报错信息（含行号）、语义（算术/整除取整/逻辑/控制流/函数/global/Pin/UART/延时）、编译期常量（元组/列表/字典/字符串/f-string/解包/展开循环/纯函数折叠/常量传播）、构建与容量校验、示例程序仿真、C 代码生成、ISP 帧校验、内置库目录与全部示例编译、库函数仿真（数学/定点/字符串/校验/数据结构/SSD1306 绘制/GPIO） |
+| `tests/test_ide_smoke.py` | 12 | IDE 离屏启动、编译、仿真、报错定位、Shell、芯片对话框、编辑器行为、运行环境自检、启动进度、截图、主题与视图切换、内置库浏览面板、欢迎页与空状态 |
 
 ## 📁 项目结构
 
@@ -418,15 +516,17 @@ py51Studio/
 │   ├── asm8051.py             8051 汇编器（两遍扫描，全指令集）
 │   ├── sim8051.py             8051 指令集模拟器（含 UART / 端口 / SFR）
 │   ├── bytecode.py            虚拟机字节码定义与反汇编
-│   ├── compiler.py            Python 子集 → 字节码
-│   ├── runtime.py             运行时汇编生成（启动 / UART / VM / 引脚 / 延时）
+│   ├── compiler.py            Python 子集 → 字节码（含编译期常量折叠、库内联）
+│   ├── libraries.py           内置库加载、AST 内联变换与库目录（54 个库的元数据）
+│   ├── lib/                   54 个内置库源码（ssd1306.py、lcd1602.py、i2c.py、dht11.py 等）
+│   ├── runtime.py             运行时汇编生成（启动 / UART / VM / 引脚 / 延时 / 表与字节数组）
 │   ├── pipeline.py            编译流水线（build / simulate）
 │   ├── cbackend.py            C 后端（调用 SDCC，可选）
 │   ├── isp.py                 STC 串口 ISP 烧录
 │   └── hexfile.py             Intel HEX 读写
 ├── ide/                       图形界面
 │   ├── launcher.py            启动器：自检模式 / 进度窗口 / 分阶段加载
-│   ├── selftest.py            运行环境自检（7 项检查，文本 / JSON 报告）
+│   ├── selftest.py            运行环境自检（8 项检查，文本 / JSON 报告）
 │   ├── splash.py              带进度条的启动窗口
 │   ├── paths.py               源码运行与打包运行的路径适配
 │   ├── app.py                 主窗口（菜单 / 工具栏 / 面板 / 线程调度）
@@ -434,9 +534,9 @@ py51Studio/
 │   ├── chipdialog.py          可搜索的芯片选择对话框
 │   ├── workers.py             编译 / 仿真 / 烧录 / 串口监视后台线程
 │   └── theme.py               深色主题样式表
-├── examples/                  hello.py / blink.py / walk_light.py / uart_echo.py / lookup.py
+├── examples/                  hello.py / blink.py / walk_light.py / uart_echo.py / lookup.py / library_demo.py / oled_demo.py
 ├── history/                   v1.1.0 完整源码快照（只读备份）
-├── tests/                     核心测试 41 项 + IDE 冒烟测试 10 项
+├── tests/                     核心测试 50 项 + IDE 冒烟测试 12 项
 ├── installer/py51Studio.nsi   NSIS 安装包脚本（快捷方式 / 注册表 / 卸载项 / 静默安装）
 ├── tools/                     图标生成、zip 打包、便携版 NSIS 3.10
 ├── docs/                      界面截图
@@ -450,9 +550,10 @@ py51Studio/
 
 ## 🚧 已知限制
 
-- 8051 资源极小，**不支持**：浮点、类、异常、递归、闭包、生成器、默认参数、多模块导入。
+- 8051 资源极小，**不支持**：浮点、类、异常、递归、闭包、生成器、默认参数、自定义多模块导入（仅支持内置库内联）。
+- 内置库中的硬件驱动均为 GPIO 位模拟（软件 I2C/SPI/单总线等），不访问硬件外设寄存器；时序为软件近似，未经全型号实机验证，请以实机测试为准。`ssd1306` 需要约 1KB XRAM。
 - 元组/列表/字典/字符串是**编译期常量**：不能在运行时修改或作为运行时变量传递，需要运行时数据请使用 16 位整数变量；`range()` 步长可为运行时变量，但 `for x in T` 的被遍历对象必须是编译期常量。
-- 中断、定时器/PWM/ADC/EEPROM 等外设 API 暂未提供（当前覆盖 GPIO、UART0、软件延时）。
+- 硬件级中断、定时器、ADC 等外设寄存器 API 暂未提供（当前覆盖 GPIO、UART0、软件延时，以及基于它们的内置库；EEPROM/时钟/传感器等通过外接模块 + GPIO 位模拟使用）。
 - 延时为软件循环近似；`sleep_us` 只使用低 8 位（0~255 μs）。
 - C 后端负数 `//` 与 `%` 为 C 的截断语义，且 `print()` 只能作为独立语句。
 - ISP 烧录为尽力实现，未经全型号实机验证。
@@ -470,6 +571,12 @@ py51Studio/
 <summary><b>烧录时一直卡在“等待握手”？</b></summary>
 
 请确认：① TXD/RXD 交叉连接；② 点击“烧录”后再给目标板**断电重新上电**；③ 串口未被其他软件占用；④ 所选型号与实际芯片一致。若仍失败，可用 `F6` 生成 HEX 后交给官方 STC-ISP 烧录。
+</details>
+
+<details>
+<summary><b>内置库怎么用？需要自己下载 ssd1306.py 吗？</b></summary>
+
+不需要。所有内置库已随程序打包，直接 `import ssd1306`、`import lcd1602`、`from math import gcd` 等即可调用；左侧「内置库」面板（`Ctrl+Shift+L`）可浏览全部 54 个库的说明、函数列表与示例代码，双击或点“新建示例”即可生成可直接运行的示例文件。库源码内联进程序，只编译实际用到的函数。
 </details>
 
 <details>

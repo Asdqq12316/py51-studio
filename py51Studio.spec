@@ -16,6 +16,7 @@ a = Analysis(
     datas=[
         ("examples", "examples"),
         ("assets", "assets"),
+        ("py51/lib", "py51/lib"),
     ],
     hiddenimports=[
         "serial.tools.list_ports",

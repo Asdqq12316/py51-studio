@@ -402,7 +402,7 @@ print(square(v), r)
             ("T = (1, 2)\nT[0] = 5\n", "下标"),
             ("L = [1, 2]\nL.append(3)\n", "append"),
             ("T = (1, 2)\ndef f(t):\n    return t[0]\nx = 1\nx = x\nprint(f(x))\n", "下标"),
-            ("T = (1, 2)\nx = 1\nx = x\nprint(T[x])\n", "下标"),
+            ("T = (1, 2)\nx = 1\nx = x\nT[x] = 5\n", "下标"),
             ("D = {'a': 1}\nprint(D['b'])\n", "字典"),
             ("T = (1, 2)\na, b, c = T\n", "解包"),
             ("T = (1, 2)\nfor v in T.values():\n    pass\n", "range"),
@@ -561,6 +561,143 @@ class TestIspFraming(unittest.TestCase):
         self.assertEqual(len(img) % 128, 0)
         self.assertEqual(img[:3], b"\x01\x02\x03")
         self.assertEqual(img[3:128], b"\xFF" * 125)
+
+
+class TestLibraries(unittest.TestCase):
+    def test_catalog_and_examples_compile(self):
+        from py51 import libraries as libs
+        names = libs.library_names()
+        self.assertGreaterEqual(len(names), 50)
+        self.assertIn("ssd1306", names)
+        catalog = libs.list_libraries()
+        self.assertEqual(len(catalog), len(names))
+        for item in catalog:
+            self.assertTrue(item["summary"], item["name"])
+            self.assertTrue(item["title"], item["name"])
+            # 每个库的示例代码都能用默认芯片编译通过
+            compile_source(item["example"] + "\n", xram_limit=7936)
+            # 以及 import 库名本身可用
+            compile_source("import %s\n" % item["name"], xram_limit=7936)
+
+    def test_math_fixed_sim(self):
+        out = run_out("""
+from math import gcd, isqrt, map_range, clamp, lcm, pow_mod
+print(gcd(12, 18), isqrt(17), map_range(512, 0, 1023, 0, 100), clamp(150, -100, 100), lcm(4, 6), pow_mod(2, 10, 1000))
+import fixed
+a = fixed.from_int(3)
+b = fixed.from_int(2)
+print(fixed.to_int(a), fixed.mul(a, b), fixed.sin_deg(30), fixed.cos_deg(60))
+""")
+        self.assertEqual(out, "6 4 50 100 12 24\n3 1536 129 129\n")
+
+    def test_string_and_data_libs(self):
+        out = run_out("""
+from crc import crc8, crc16
+from strutil import reverse, upper, count
+import base64, hexutil, calendar, checksum
+print(crc8("123456789"), crc16("123456789"))
+print(reverse("abc"), upper("aBc"), count("banana", "a"))
+print(base64.encode("hello"), base64.decode("aGVsbG8="))
+print(hexutil.hex16(48879), hexutil.from_hex("BEEF"))
+print(calendar.is_leap(2024), calendar.day_of_week(2024, 5, 1))
+print(checksum.xor8("123"))
+""")
+        self.assertEqual(out, "161 5868\ncba ABC 3\naGVsbG8= hello\nBEEF -16657\n1 3\n48\n")
+
+    def test_runtime_data_libs(self):
+        out = run_out("""
+import random, ringbuf, queue, stack, sort, filter
+random.seed(1)
+print(random.randint(1, 6), random.randrange(100))
+ringbuf.clear()
+ringbuf.push(11)
+ringbuf.push(22)
+print(ringbuf.count(), ringbuf.pop(), ringbuf.pop(), ringbuf.pop())
+queue.clear()
+queue.push(100)
+queue.push(-2)
+print(queue.size(), queue.pop(), queue.pop())
+stack.clear()
+stack.push(5)
+stack.push(300)
+print(stack.peek(), stack.pop(), stack.pop(), stack.pop())
+sort.clear()
+sort.add(5)
+sort.add(1)
+sort.add(9)
+sort.add(3)
+sort.run()
+print(sort.get(0), sort.get(1), sort.get(2), sort.get(3))
+print(filter.ema(100, 200, 128), filter.median3(9, 2, 7))
+""")
+        self.assertEqual(out, "1 51\n2 11 22 -1\n2 100 -2\n300 300 5 -1\n1 3 5 9\n150 7\n")
+
+    def test_bytearray_and_flash_table(self):
+        out = run_out("""
+buf = bytearray(8)
+i = 0
+while i < 8:
+    buf[i] = i * 10
+    i += 1
+buf[3] += 7
+T = (100, 200, 300)
+S = "AZ"
+k = 1
+k = k + 1
+print(buf[0], buf[3], buf[7], len(buf))
+print(T[k], S[k - 1], T[k - 1] + 1)
+""")
+        self.assertEqual(out, "0 37 70 8\n300 90 201\n")
+
+    def test_ssd1306_draw_logic(self):
+        out = run_out("""
+import ssd1306
+ssd1306.clear()
+ssd1306.pixel(5, 3, 1)
+print(ssd1306.get_pixel(5, 3), ssd1306.get_pixel(5, 4))
+ssd1306.pixel(5, 3, 0)
+print(ssd1306.get_pixel(5, 3))
+ssd1306._text_char(0, 0, 65)
+print(ssd1306.get_pixel(0, 0), ssd1306.get_pixel(1, 1), ssd1306.get_pixel(4, 6))
+ssd1306.fill_rect(0, 10, 8, 4, 1)
+print(ssd1306.get_pixel(7, 13), ssd1306.get_pixel(8, 13))
+""")
+        self.assertEqual(out, "1 0\n0\n0 0 1\n1 0\n")
+
+    def test_hardware_libs_compile(self):
+        for src in (
+            "import lcd1602\nlcd1602.init(7, 8, 9, 10, 11, 12)\nlcd1602.print('Hi')\nlcd1602.print_at(1, 0, 'OK')\n",
+            "import lcd2004\nlcd2004.init(7, 8, 9, 10, 11, 12)\nlcd2004.print_at(2, 1, 'AB')\n",
+            "import ssd1306\nssd1306.init(12, 14)\nssd1306.text(0, 0, 'Hello')\nssd1306.show()\n",
+            "import softuart\nsoftuart.init(5, 9600)\nsoftuart.write('Hi')\n",
+            "import i2c, pcf8574\npcf8574.init(12, 14, 0x20)\npcf8574.set_bit(3)\n",
+            "import dht11, dht22, ds18b20, hcsr04\nprint(dht11.temp)\n",
+            "import keypad, stepper, encoder, hx711, ir, tone, servo, pwm\nprint(1)\n",
+            "import max7219, ht1621, tm1637, ws2812, eeprom, ds3231, ds1302, bh1750, mpu6050\nprint(1)\n",
+        ):
+            compile_source(src, xram_limit=7936)
+
+    def test_gpio_and_encoder_sim(self):
+        out = run_out("""
+from machine import Pin
+import gpio, encoder, keypad
+led = Pin(13, Pin.OUT)
+gpio.write(led, 0)
+print(gpio.read(led))
+gpio.toggle(led)
+print(gpio.read(led))
+encoder.init(2, 3)
+print(encoder.update(), encoder.position())
+keypad.init(1, 2, 3, 4, 5, 6, 7, 8)
+print(keypad.scan())
+""")
+        self.assertEqual(out, "0\n1\n0 0\n-1\n")
+
+    def test_import_error_lists_libraries(self):
+        with self.assertRaises(CompileError) as ctx:
+            compile_source("import not_a_lib\n", xram_limit=256)
+        self.assertIn("内置库", str(ctx.exception))
+        self.assertIn("ssd1306", str(ctx.exception))
 
 
 if __name__ == "__main__":

@@ -95,6 +95,28 @@ def _check_isp() -> str:
     return "串口 ISP 烧录模块与 HEX 解析器已加载"
 
 
+def _check_libraries() -> str:
+    from py51 import libraries
+    from py51.devices import DEFAULT_DEVICE, get
+    from py51.pipeline import simulate
+
+    names = libraries.library_names()
+    if len(names) < 50:
+        raise RuntimeError("内置库数量不足：%d" % len(names))
+    catalog = libraries.list_libraries()
+    if len(catalog) != len(names) or not all(x["summary"] for x in catalog):
+        raise RuntimeError("内置库目录信息不完整")
+    if not libraries.is_library("ssd1306"):
+        raise RuntimeError("缺少 ssd1306 库")
+    # 验证内置库能直接 import 并在模拟器中运行
+    src = "from math import gcd\nimport crc\nprint(gcd(12, 18), crc.crc8('123456789'))\n"
+    res = simulate(src, get(DEFAULT_DEVICE), max_cycles=2_000_000)
+    out = res.output.strip()
+    if out != "6 161":
+        raise RuntimeError("内置库仿真输出不符合预期：%r" % out)
+    return "内置 %d 个常用库可直接 import 调用（含 ssd1306、lcd1602、i2c、dht11、ds18b20 等）" % len(names)
+
+
 _CHECKS = (
     ("Qt 图形界面库", _check_qt),
     ("串口库 (pyserial)", _check_serial),
@@ -102,6 +124,7 @@ _CHECKS = (
     ("示例与图标资源", _check_resources),
     ("编译器直出 HEX", _check_build),
     ("内置 8051 仿真", _check_simulate),
+    ("内置常用库", _check_libraries),
     ("串口烧录模块", _check_isp),
 )
 

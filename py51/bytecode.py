@@ -43,6 +43,11 @@ PIN_WRITE = 0x24
 PIN_READ = 0x25
 UART_WRITE = 0x26
 UART_READ = 0x27
+TLOAD8 = 0x28
+TLOAD16 = 0x29
+LOAD8 = 0x2A
+STORE8 = 0x2B
+PUSH_TADDR = 0x2C
 
 OP_NAMES = {
     HALT: "HALT", PUSH_IMM: "PUSH_IMM", PUSH_VAR: "PUSH_VAR", POP_VAR: "POP_VAR",
@@ -53,6 +58,7 @@ OP_NAMES = {
     PRINT_STR: "PRINT_STR", PRINT_INT: "PRINT_INT", PRINT_CHAR: "PRINT_CHAR",
     PRINT_NL: "PRINT_NL", DELAY_MS: "DELAY_MS", DELAY_US: "DELAY_US",
     PIN_WRITE: "PIN_WRITE", PIN_READ: "PIN_READ", UART_WRITE: "UART_WRITE", UART_READ: "UART_READ",
+    TLOAD8: "TLOAD8", TLOAD16: "TLOAD16", LOAD8: "LOAD8", STORE8: "STORE8", PUSH_TADDR: "PUSH_TADDR",
 }
 
 # 需要两个字节操作数的指令（小端）
@@ -64,6 +70,7 @@ OP_CODES = [
     SHL, SHR, NEG, NOT, INV, LT, LE, GT, GE, EQ, NE, JMP, JZ, JNZ, CALL, RET,
     PRINT_STR, PRINT_INT, PRINT_CHAR, PRINT_NL, DELAY_MS, DELAY_US,
     PIN_WRITE, PIN_READ, UART_WRITE, UART_READ,
+    TLOAD8, TLOAD16, LOAD8, STORE8, PUSH_TADDR,
 ]
 assert OP_CODES == list(range(len(OP_CODES))), "opcode 必须连续编号"
 
@@ -95,5 +102,9 @@ def disassemble(code: bytes, base: int = 0) -> List[str]:
             raw = bytes(code[pc:pc + length])
             pc += length
             arg = " %r" % raw.decode("utf-8", errors="replace")
+        elif op == PUSH_TADDR and pc + 1 < n:
+            length = code[pc] | (code[pc + 1] << 8)
+            pc += 2 + length
+            arg = " (%d 字节常量表)" % length
         lines.append("%04X  %-10s%s" % (base + start, name, arg))
     return lines

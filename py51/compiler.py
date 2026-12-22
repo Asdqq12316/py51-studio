@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from . import bytecode as bc
+from . import libraries as libs
 
 
 class CompileError(Exception):
@@ -232,7 +233,7 @@ def _peephole(code: bytearray, orig_len: Optional[int] = None) -> Tuple[bytearra
         if op in bc.ADDR_OPS:
             arg = code[pc] | (code[pc + 1] << 8)
             pc += 2
-        elif op == bc.PRINT_STR:
+        elif op in (bc.PRINT_STR, bc.PUSH_TADDR):
             ln = code[pc] | (code[pc + 1] << 8)
             pc += 2
             data = bytes(code[pc:pc + ln])
@@ -348,7 +349,7 @@ def _peephole(code: bytearray, orig_len: Optional[int] = None) -> Tuple[bytearra
         size = 1
         if it["op"] in bc.ADDR_OPS:
             size = 3
-        elif it["op"] == bc.PRINT_STR:
+        elif it["op"] in (bc.PRINT_STR, bc.PUSH_TADDR):
             size = 3 + len(it["data"])
         pos += size
     for s in tail_srcs:
@@ -366,7 +367,7 @@ def _peephole(code: bytearray, orig_len: Optional[int] = None) -> Tuple[bytearra
                 new_relocs.append(len(new_code))
                 arg = old_to_new.get(arg, arg)
             new_code.extend(struct.pack("<H", arg & 0xFFFF))
-        elif op == bc.PRINT_STR:
+        elif op in (bc.PRINT_STR, bc.PUSH_TADDR):
             data = it["data"]
             new_code.extend(struct.pack("<H", len(data)))
             new_code.extend(data)
@@ -484,6 +485,22 @@ class Compiler:
         self._const_active: Set[str] = set()
         self._const_budget: Optional[List[int]] = None
 
+        # 内置库内联状态
+        self._lib_loaded: Dict[str, Dict[str, Any]] = {}
+        self._lib_load_order: List[str] = []
+        self._lib_loading: Set[str] = set()
+        self._lib_modules: Dict[str, str] = {}          # 用户别名 -> 库名
+        self._lib_fn_aliases: Dict[str, str] = {}       # 用户导入的函数名 -> 内联函数名
+        self._lib_var_aliases: Dict[str, str] = {}      # 用户导入的变量/常量名 -> 内联全局名
+        self._lib_fn_origin: Dict[str, Tuple[str, str]] = {}
+        self._display_names: Dict[str, str] = {}
+
+        # 运行时字节数组（bytearray）与 XRAM 块分配
+        self.bytearrays: Set[str] = set()
+        self._fn_bytearrays: Dict[str, Set[str]] = {}
+        self._bytearray_len: Dict[str, int] = {}
+        self._fn_bytearray_len: Dict[str, Dict[str, int]] = {}
+
     # ------------------------------------------------------------------
     # 变量分配
     # ------------------------------------------------------------------
@@ -505,7 +522,51 @@ class Compiler:
         scope = self.fn.locals if self.fn is not None else self.globals
         return self._alloc(scope, name)
 
+    def _alloc_bytes(self, size: int, node: Optional[ast.AST] = None) -> int:
+        if size <= 0 or size > 32767:
+            self._const_err("bytearray() 的长度必须在 1..32767 之间", node)
+        if self.xram_top % 2:
+            self.xram_top += 1
+        base = self.xram_top
+        self.xram_top += size
+        if self.xram_top > self.xram_limit:
+            raise CompileError(
+                "变量/缓冲区过多：需要 %d 字节 XRAM，超出该型号上限 %d 字节；"
+                "请减小 bytearray 长度、减少变量，或改用 RAM 更大的型号"
+                % (self.xram_top, self.xram_limit),
+                getattr(node, "lineno", None), getattr(node, "col_offset", None))
+        return base
+
+    def _is_bytearray(self, name: str) -> bool:
+        if self.fn is not None and name in self._fn_bytearrays.get(self.fn.name, ()):
+            return True
+        return name in self.bytearrays
+
+    def _bytearray_size(self, name: str) -> Optional[int]:
+        if self.fn is not None and name in self._fn_bytearray_len.get(self.fn.name, {}):
+            return self._fn_bytearray_len[self.fn.name][name]
+        return self._bytearray_len.get(name)
+
+    def _mark_bytearray(self, name: str, size: int) -> None:
+        if self.fn is not None and name not in self.globals:
+            self._fn_bytearrays.setdefault(self.fn.name, set()).add(name)
+            self._fn_bytearray_len.setdefault(self.fn.name, {})[name] = size
+        else:
+            self.bytearrays.add(name)
+            self._bytearray_len[name] = size
+
+    def _bytearray_ctor_len(self, node: ast.AST) -> Optional[int]:
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "bytearray" and not node.keywords and len(node.args) == 1):
+            n = self._const_int(node.args[0])
+            if n is not None:
+                return n
+            self._const_err("bytearray(n) 的长度必须是编译期整数常量", node)
+        return None
+
     def _lookup(self, name: str, node: Optional[ast.AST] = None) -> int:
+        if name in self._lib_var_aliases:
+            name = self._lib_var_aliases[name]
         if self.fn is not None and name in self.fn.global_decls:
             if name in self.globals:
                 return self.globals[name]
@@ -565,8 +626,8 @@ class Compiler:
         elif isinstance(target, ast.Starred):
             raise CompileError("不支持星号解包赋值", getattr(node, "lineno", None))
         elif isinstance(target, (ast.Subscript, ast.Attribute)):
-            raise CompileError("不支持修改下标或属性（元组/列表/字典是编译期常量，不能修改）",
-                               getattr(node, "lineno", None))
+            # 下标/属性赋值在编译语句时再校验（bytearray 支持运行时下标写入）
+            return
         else:
             raise CompileError("不支持的赋值目标", getattr(node, "lineno", None))
 
@@ -582,12 +643,34 @@ class Compiler:
             self._const_err("整数常量超出 16 位范围: %d（范围 -32768..32767）" % v, node)
         return _s16(v)
 
+    def _lib_var_lookup(self, node: ast.AST) -> Optional[str]:
+        if isinstance(node, ast.Name) and node.id in self._lib_var_aliases:
+            return self._lib_var_aliases[node.id]
+        ref = self._resolve_ref(node)
+        if ref is not None and ref[0] == "__lib__":
+            mod, attr = ref[1].split(".", 1)
+            return "__lg_%s__%s" % (mod, attr)
+        return None
+
+    def _resolve_lib_fn(self, func: ast.AST) -> Optional[str]:
+        if isinstance(func, ast.Name):
+            return self._lib_fn_aliases.get(func.id)
+        ref = self._resolve_ref(func)
+        if ref is not None and ref[0] == "__lib__":
+            mod, attr = ref[1].split(".", 1)
+            m = "__lfn_%s__%s" % (mod, attr)
+            if m in self.functions:
+                return m
+        return None
+
     def _const_lookup(self, name: str) -> Any:
         if name in self.const_locals:
             return self.const_locals[name]
         if (self.fn is not None and name in self.fn.params
                 and name not in self.fn.global_decls):
             return _NOT_CONST
+        if name in self._lib_var_aliases:
+            name = self._lib_var_aliases[name]
         if name in self.const_globals:
             return self.const_globals[name]
         return _NOT_CONST
@@ -618,6 +701,12 @@ class Compiler:
             if node.id == "__name__":
                 return _NOT_CONST
             return self._const_lookup(node.id)
+
+        if isinstance(node, ast.Attribute):
+            lname = self._lib_var_lookup(node)
+            if lname is not None:
+                return self._const_lookup(lname)
+            return _NOT_CONST
 
         if isinstance(node, ast.BinOp):
             op = node.op
@@ -797,9 +886,25 @@ class Compiler:
             return "".join(parts)
 
         if isinstance(node, ast.Call):
+            func = node.func
+            if (isinstance(func, ast.Name) and func.id == "len" and len(node.args) == 1
+                    and not node.keywords and isinstance(node.args[0], ast.Name)
+                    and self._is_bytearray(node.args[0].id)):
+                sz = self._bytearray_size(node.args[0].id)
+                if sz is not None:
+                    return sz
             v = self._const_call(node)
             if v is not _NOT_CONST:
                 return v
+            if isinstance(func, ast.Attribute) and not node.keywords and not any(
+                    isinstance(a, ast.Starred) for a in node.args):
+                base = self._const_value(func.value)
+                if base is not _NOT_CONST:
+                    vals = [self._const_value(a) for a in node.args]
+                    if all(x is not _NOT_CONST for x in vals):
+                        res = self._apply_const_method(base, func.attr, vals, node)
+                        if res is not _NOT_CONST:
+                            return res
             return self._const_eval_user_call_node(node)
 
         return _NOT_CONST
@@ -995,11 +1100,122 @@ class Compiler:
             if not isinstance(v, str) or len(v) != 1:
                 self._const_err("ord() 需要长度为 1 的字符串常量", node)
             return self._check_int16(ord(v), node)
+        if name == "sum":
+            if len(vals) != 1 or not isinstance(vals[0], (tuple, list)):
+                return _NOT_CONST
+            total = 0
+            for it in vals[0]:
+                if type(it) is not int:
+                    self._const_err("sum() 只支持整数序列", node)
+                total = _s16(total + self._check_int16(it, node))
+            return total
+        if name == "sorted":
+            if len(vals) != 1 or not isinstance(vals[0], (tuple, list)):
+                return _NOT_CONST
+            try:
+                return sorted(vals[0])
+            except TypeError as exc:
+                self._const_err("sorted() 参数不可比较: %s" % exc, node)
+        if name == "reversed":
+            if len(vals) != 1 or not isinstance(vals[0], (tuple, list, str)):
+                return _NOT_CONST
+            return list(reversed(vals[0]))
+        if name == "tuple":
+            if len(vals) != 1:
+                return _NOT_CONST
+            v = vals[0]
+            if isinstance(v, (tuple, list, str, dict)):
+                return tuple(v)
+            return _NOT_CONST
+        if name == "list":
+            if len(vals) != 1:
+                return _NOT_CONST
+            v = vals[0]
+            if isinstance(v, (tuple, list, str, dict)):
+                return list(v)
+            return _NOT_CONST
         return _NOT_CONST
+
+    def _apply_const_method(self, obj: Any, name: str, vals: List[Any], node: ast.AST) -> Any:
+        """对编译期常量调用字符串/序列方法（用于 strutil 等库的编译期求值）。"""
+        if isinstance(obj, str):
+            try:
+                if name in ("upper", "lower", "strip", "lstrip", "rstrip",
+                            "title", "capitalize", "swapcase"):
+                    if vals:
+                        return _NOT_CONST
+                    return getattr(obj, name)()
+                if name in ("isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower",
+                            "isnumeric", "isdecimal"):
+                    if vals:
+                        return _NOT_CONST
+                    return int(getattr(obj, name)())
+                if name in ("startswith", "endswith"):
+                    if len(vals) != 1 or not isinstance(vals[0], str):
+                        return _NOT_CONST
+                    return int(getattr(obj, name)(vals[0]))
+                if name in ("count", "find", "rfind", "index"):
+                    if len(vals) not in (1, 2) or not isinstance(vals[0], str):
+                        return _NOT_CONST
+                    args: List[Any] = [vals[0]]
+                    if len(vals) == 2:
+                        if type(vals[1]) is not int:
+                            return _NOT_CONST
+                        args.append(self._check_int16(vals[1], node))
+                    res = getattr(obj, name)(*args)
+                    return self._check_int16(res, node) if type(res) is int else res
+                if name == "replace":
+                    if len(vals) not in (2, 3) or not all(isinstance(v, str) for v in vals[:2]):
+                        return _NOT_CONST
+                    if len(vals) == 3:
+                        if type(vals[2]) is not int:
+                            return _NOT_CONST
+                        return obj.replace(vals[0], vals[1], self._check_int16(vals[2], node))
+                    return obj.replace(vals[0], vals[1])
+                if name == "split":
+                    if len(vals) > 1:
+                        return _NOT_CONST
+                    if vals:
+                        if not isinstance(vals[0], str):
+                            return _NOT_CONST
+                        return obj.split(vals[0])
+                    return obj.split()
+                if name == "join":
+                    if len(vals) != 1 or not isinstance(vals[0], (list, tuple)):
+                        return _NOT_CONST
+                    items = []
+                    for it in vals[0]:
+                        if type(it) is int:
+                            it = self._check_int16(it, node)
+                        items.append(str(it))
+                    return obj.join(items)
+                if name == "format":
+                    return obj.format(*vals)
+            except (ValueError, TypeError) as exc:
+                self._const_err("字符串方法 %s() 失败: %s" % (name, exc), node)
+        if isinstance(obj, (tuple, list)):
+            try:
+                if name == "count" and len(vals) == 1:
+                    return self._check_int16(obj.count(vals[0]), node)
+                if name == "index" and len(vals) == 1:
+                    return self._check_int16(obj.index(vals[0]), node)
+            except ValueError as exc:
+                self._const_err("序列方法 %s() 失败: %s" % (name, exc), node)
+        return _NOT_CONST
+
+    def _is_macro_fn(self, name: str) -> bool:
+        origin = self._lib_fn_origin.get(name)
+        return origin is not None and libs.get_string_macro(origin[0], origin[1]) is not None
 
     def _const_eval_user_call_node(self, node: ast.Call) -> Any:
         func = node.func
-        if not isinstance(func, ast.Name) or func.id not in self.functions:
+        if isinstance(func, ast.Name) and func.id in self.functions:
+            name = func.id
+        else:
+            name = self._resolve_lib_fn(func)
+            if name is None:
+                return _NOT_CONST
+        if self._is_macro_fn(name):
             return _NOT_CONST
         if node.keywords or any(isinstance(a, ast.Starred) for a in node.args):
             return _NOT_CONST
@@ -1009,10 +1225,12 @@ class Compiler:
             if v is _NOT_CONST:
                 return _NOT_CONST
             vals.append(v)
-        return self._const_eval_user_call(func.id, vals)
+        return self._const_eval_user_call(name, vals)
 
     def _const_eval_user_call(self, name: str, arg_values: List[Any]) -> Any:
         """在编译期解释纯函数（参数全为常量、无副作用时），失败则退回运行时编译。"""
+        if self._is_macro_fn(name):
+            return _NOT_CONST
         fn = self.functions[name]
         fnode = self._fn_nodes[name]
         if len(arg_values) != len(fn.params):
@@ -1072,6 +1290,9 @@ class Compiler:
             base = self.imports.get(node.value.id)
             if base is not None and base[1] is None:
                 return (base[0], node.attr)
+            mod = self._lib_modules.get(node.value.id)
+            if mod is not None:
+                return ("__lib__", mod + "." + node.attr)
         return None
 
     # ------------------------------------------------------------------
@@ -1084,6 +1305,11 @@ class Compiler:
         self._const_err(
             "编译期常量 %r 不能作为运行时值使用（仅可用于 print()、uart.write()、len()、下标、切片、for 遍历、解包等编译期可求值的场合）"
             % (v,), node)
+
+    def _emit_flash_table(self, data: bytes) -> None:
+        self.em.op(bc.PUSH_TADDR)
+        self.em.u16(len(data))
+        self.em.raw(data)
 
     def _expr(self, node: ast.AST) -> None:
         em = self.em
@@ -1192,8 +1418,38 @@ class Compiler:
             return
 
         if isinstance(node, ast.Subscript):
+            base_node = node.value
+            # 运行时字节数组：buf[i] -> LOAD8
+            if isinstance(base_node, ast.Name) and self._is_bytearray(base_node.id):
+                if isinstance(node.slice, ast.Slice):
+                    raise CompileError("bytearray 暂不支持切片访问", lineno, col)
+                addr = self._lookup(base_node.id, base_node)
+                em.op(bc.PUSH_VAR)
+                em.u16(addr)
+                self._expr(node.slice)
+                em.op(bc.LOAD8)
+                return
+            if not isinstance(node.slice, ast.Slice):
+                base = self._const_value(base_node)
+                if isinstance(base, str):
+                    self._emit_flash_table(base.encode("utf-8"))
+                    self._expr(node.slice)
+                    em.op(bc.TLOAD8)
+                    return
+                if isinstance(base, (tuple, list)) and base:
+                    if not all(type(x) is int for x in base):
+                        raise CompileError("运行时下标访问只支持整数常量元组/列表；字符串请用字符串常量表",
+                                           lineno, col)
+                    if len(base) > 16384:
+                        raise CompileError("常量表过长（%d 项）" % len(base), lineno, col)
+                    data = b"".join(struct.pack("<H", x & 0xFFFF) for x in base)
+                    self._emit_flash_table(data)
+                    self._expr(node.slice)
+                    em.op(bc.TLOAD16)
+                    return
             raise CompileError("下标访问需要编译期常量：被索引对象和下标都必须是编译期可确定的"
-                               "（例如常量元组/列表/字典/字符串，以及用常量下标访问）", lineno, col)
+                               "（例如常量元组/列表/字典/字符串，以及用常量下标访问；"
+                               "bytearray 支持运行时整数下标）", lineno, col)
 
         if isinstance(node, ast.Tuple):
             raise CompileError("元组只能在编译期求值：所有元素必须是编译期常量"
@@ -1213,6 +1469,14 @@ class Compiler:
             ref = self._resolve_ref(node)
             if ref == ("machine", "Pin"):
                 raise CompileError("machine.Pin 需要作为函数调用，例如 Pin(13, Pin.OUT)", lineno, col)
+            lname = self._lib_var_lookup(node)
+            if lname is not None:
+                addr = self._lookup(lname, node)
+                em.op(bc.PUSH_VAR)
+                em.u16(addr)
+                return
+            if ref is not None and ref[0] == "__lib__":
+                raise CompileError("模块 %s 没有导出常量/变量 %s" % (ref[1].split(".", 1)[0], node.attr), lineno, col)
             raise CompileError("不支持的属性访问: .%s" % node.attr, lineno, col)
 
         raise CompileError("不支持的表达式: %s" % type(node).__name__, lineno, col)
@@ -1235,9 +1499,23 @@ class Compiler:
             self._emit_print(node)
             return
 
+        # 内置库函数（含字符串参数在调用点展开的显示类函数）
+        lib_fn = self._resolve_lib_fn(func)
+        if lib_fn is not None:
+            origin = self._lib_fn_origin.get(lib_fn)
+            spec = libs.get_string_macro(origin[0], origin[1]) if origin else None
+            if spec is not None:
+                self._emit_string_macro(node, lib_fn, spec)
+                return
+            self._emit_user_call(node, lib_fn)
+            return
+
         ref = self._resolve_ref(func)
         if ref is not None:
             mod, attr = ref
+            if mod == "__lib__":
+                modname, fname = attr.split(".", 1)
+                raise CompileError("库 %s 的 %s 不是可调用函数（请检查库文档）" % (modname, fname), lineno, col)
             if mod == "time" and attr in ("sleep_ms", "sleep_us"):
                 self._expect_args(node, 1, attr)
                 self._expr(node.args[0])
@@ -1297,6 +1575,8 @@ class Compiler:
                 raise CompileError("const() 需要先 `from micropython import const`，且参数必须是编译期常量", lineno, col)
             if name == "range":
                 raise CompileError("range() 只能用于 for 循环：for i in range(...)", lineno, col)
+            if name == "bytearray":
+                raise CompileError("bytearray(n) 只能用于赋值，例如 buf = bytearray(32)", lineno, col)
             if name in self.functions:
                 self._emit_user_call(node, name)
                 return
@@ -1416,14 +1696,89 @@ class Compiler:
     def _emit_user_call(self, node: ast.Call, name: str) -> None:
         em = self.em
         fn = self.functions[name]
+        disp = self._display_names.get(name, name)
         if len(node.args) != len(fn.params):
             raise CompileError("函数 %s 需要 %d 个参数，实际传入 %d 个"
-                               % (name, len(fn.params), len(node.args)),
+                               % (disp, len(fn.params), len(node.args)),
                                getattr(node, "lineno", None), getattr(node, "col_offset", None))
         for a in node.args:
             self._expr(a)
         self.call_graph.setdefault(self.current_fn_name, set()).add(name)
         em.call(fn.label)
+
+    def _emit_string_macro(self, node: ast.Call, target: str, spec: Dict[str, Any]) -> None:
+        """把 text(x, y, "常量字符串") 在调用点按字符展开为多次显示函数调用。"""
+        em = self.em
+        lineno = getattr(node, "lineno", None)
+        col = getattr(node, "col_offset", None)
+        fixed: Tuple[int, ...] = spec["fixed"]
+        s_idx: int = spec["s"]
+        advance: int = spec["advance"]
+        adv_arg: int = spec["advance_arg"]
+        if len(node.args) != len(fixed) + 1:
+            raise CompileError("该显示函数需要 %d 个位置参数" % (len(fixed) + 1), lineno, col)
+        sv = self._const_value(node.args[s_idx])
+        if type(sv) is not str:
+            raise CompileError("文本参数必须是字符串常量（py51 的字符串只支持编译期常量）", lineno, col)
+        if target not in self.functions:
+            raise CompileError("内部错误：库函数 %s 不存在" % target, lineno, col)
+        target_ctx = self.functions[target]
+        # 固定参数只求值一次，存入隐藏槽（常量则直接使用）
+        fixed_vals: List[Tuple[bool, Any]] = []
+        for pos in fixed:
+            v = self._const_value(node.args[pos])
+            if type(v) is int:
+                fixed_vals.append((True, self._check_int16(v, node.args[pos])))
+            elif v is _NOT_CONST:
+                self._expr(node.args[pos])
+                slot = self._hidden_slot()
+                em.op(bc.POP_VAR)
+                em.u16(slot)
+                fixed_vals.append((False, slot))
+            else:
+                raise CompileError("显示坐标必须是整数或编译期常量", lineno, col)
+        self.call_graph.setdefault(self.current_fn_name, set()).add(target)
+        for i, ch in enumerate(sv):
+            code = ord(ch)
+            if code > 255:
+                raise CompileError("显示文本只支持 ASCII / 单字节字符: %r" % ch, lineno, col)
+            for k, pos in enumerate(fixed):
+                is_const, val = fixed_vals[k]
+                offset = advance * i if k == adv_arg else 0
+                if is_const:
+                    em.push_imm(self._check_int16(val + offset, node))
+                else:
+                    em.op(bc.PUSH_VAR)
+                    em.u16(val)
+                    if offset:
+                        em.push_imm(offset)
+                        em.op(bc.ADD)
+            em.push_imm(code)
+            em.call(target_ctx.label)
+            em.op(bc.DROP)
+        em.push_imm(0)
+
+    def _check_import_target(self, name: str, node: ast.AST) -> None:
+        if name in self._lib_modules or name in self._lib_fn_aliases or name in self._lib_var_aliases:
+            raise CompileError("不能给导入的库名或库符号赋值: %s" % name,
+                               getattr(node, "lineno", None), getattr(node, "col_offset", None))
+
+    def _emit_bytearray_load(self, sub: ast.Subscript) -> None:
+        em = self.em
+        addr = self._lookup(sub.value.id, sub.value)
+        em.op(bc.PUSH_VAR)
+        em.u16(addr)
+        self._expr(sub.slice)
+        em.op(bc.LOAD8)
+
+    def _emit_bytearray_store(self, sub: ast.Subscript, value_node: ast.AST) -> None:
+        em = self.em
+        addr = self._lookup(sub.value.id, sub.value)
+        em.op(bc.PUSH_VAR)
+        em.u16(addr)
+        self._expr(sub.slice)
+        self._expr(value_node)
+        em.op(bc.STORE8)
 
     # ------------------------------------------------------------------
     # 语句
@@ -1449,13 +1804,36 @@ class Compiler:
             if len(node.targets) == 1 and isinstance(node.targets[0], (ast.Tuple, ast.List)):
                 self._assign_unpack(node.targets[0], node.value, node)
                 return
+            if len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                tname = node.targets[0].id
+                self._check_import_target(tname, node)
+                blen = self._bytearray_ctor_len(node.value)
+                if blen is not None:
+                    base = self._alloc_bytes(blen, node)
+                    self._mark_bytearray(tname, blen)
+                    addr = self._alloc(self._scope_for(tname), tname)
+                    em.push_imm(base)
+                    em.op(bc.POP_VAR)
+                    em.u16(addr)
+                    return
+            if len(node.targets) == 1 and isinstance(node.targets[0], ast.Subscript):
+                sub = node.targets[0]
+                if isinstance(sub.value, ast.Name) and self._is_bytearray(sub.value.id):
+                    if isinstance(sub.slice, ast.Slice):
+                        raise CompileError("bytearray 暂不支持切片赋值", lineno, col)
+                    self._emit_bytearray_store(sub, node.value)
+                    return
+                raise CompileError("不支持修改下标或属性（元组/列表/字典是编译期常量，不能修改；"
+                                   "只有 bytearray 支持运行时下标赋值）", lineno, col)
             if len(node.targets) != 1 and not all(isinstance(t, ast.Name) for t in node.targets):
                 raise CompileError("链式赋值只支持多个变量名", lineno, col)
             for t in node.targets:
                 if isinstance(t, (ast.Subscript, ast.Attribute)):
-                    raise CompileError("不支持修改下标或属性（元组/列表/字典是编译期常量，不能修改）", lineno, col)
+                    raise CompileError("不支持修改下标或属性（元组/列表/字典是编译期常量，不能修改；"
+                                       "只有 bytearray 支持运行时下标赋值）", lineno, col)
                 if not isinstance(t, ast.Name):
                     raise CompileError("只支持给变量赋值（不支持解包赋值混用链式赋值）", lineno, col)
+                self._check_import_target(t.id, node)
             self._expr(node.value)
             targets = node.targets
             for i, t in enumerate(targets):
@@ -1473,6 +1851,16 @@ class Compiler:
                 return
             if not isinstance(node.target, ast.Name):
                 raise CompileError("不支持的赋值目标", lineno, col)
+            self._check_import_target(node.target.id, node)
+            blen = self._bytearray_ctor_len(node.value)
+            if blen is not None:
+                base = self._alloc_bytes(blen, node)
+                self._mark_bytearray(node.target.id, blen)
+                addr = self._alloc(self._scope_for(node.target.id), node.target.id)
+                em.push_imm(base)
+                em.op(bc.POP_VAR)
+                em.u16(addr)
+                return
             self._expr(node.value)
             addr = self._alloc(self._scope_for(node.target.id), node.target.id)
             em.op(bc.POP_VAR)
@@ -1480,8 +1868,35 @@ class Compiler:
             return
 
         if isinstance(node, ast.AugAssign):
+            if isinstance(node.target, ast.Subscript):
+                sub = node.target
+                if isinstance(sub.value, ast.Name) and self._is_bytearray(sub.value.id):
+                    if isinstance(sub.slice, ast.Slice):
+                        raise CompileError("bytearray 暂不支持切片赋值", lineno, col)
+                    if isinstance(node.op, ast.Div):
+                        raise CompileError("不支持真除法 `/=`，请使用 `//=`", lineno, col)
+                    code = _BINOP.get(type(node.op))
+                    if code is None:
+                        raise CompileError("不支持的增量运算符", lineno, col)
+                    self._emit_bytearray_load(sub)
+                    self._expr(node.value)
+                    em.op(code)
+                    slot = self._hidden_slot()
+                    em.op(bc.POP_VAR)
+                    em.u16(slot)
+                    # 重新压入地址与下标，再写入新值
+                    addr = self._lookup(sub.value.id, sub.value)
+                    em.op(bc.PUSH_VAR)
+                    em.u16(addr)
+                    self._expr(sub.slice)
+                    em.op(bc.PUSH_VAR)
+                    em.u16(slot)
+                    em.op(bc.STORE8)
+                    return
+                raise CompileError("只支持对变量或 bytearray 元素做增量赋值", lineno, col)
             if not isinstance(node.target, ast.Name):
                 raise CompileError("只支持对变量做增量赋值", lineno, col)
+            self._check_import_target(node.target.id, node)
             if isinstance(node.op, ast.Div):
                 raise CompileError("不支持真除法 `/=`，请使用 `//=`", lineno, col)
             code = _BINOP.get(type(node.op))
@@ -1915,7 +2330,9 @@ class Compiler:
             for alias in node.names:
                 mod = alias.name
                 if mod not in ("time", "machine", "micropython"):
-                    raise CompileError("不支持的模块: %s（仅支持 time / machine / micropython）" % mod,
+                    names = libs.library_names()
+                    raise CompileError("不支持的模块: %s（支持 time / machine / micropython 以及 %d 个内置库：%s）"
+                                       % (mod, len(names), ", ".join(names)),
                                        getattr(node, "lineno", None))
                 self.imports[alias.asname or mod] = (mod, None)
             return
@@ -1924,7 +2341,9 @@ class Compiler:
             if node.level:
                 raise CompileError("不支持相对导入", getattr(node, "lineno", None))
             if mod not in ("time", "machine", "micropython"):
-                raise CompileError("不支持的模块: %s（仅支持 time / machine / micropython）" % mod,
+                names = libs.library_names()
+                raise CompileError("不支持的模块: %s（支持 time / machine / micropython 以及 %d 个内置库：%s）"
+                                   % (mod, len(names), ", ".join(names)),
                                    getattr(node, "lineno", None))
             for alias in node.names:
                 name = alias.name
@@ -2025,6 +2444,106 @@ class Compiler:
                 self._pure_loop_vars[id(node)] = {name}
 
     # ------------------------------------------------------------------
+    # 内置库内联
+    # ------------------------------------------------------------------
+    def _get_lib_exports(self, mod: str) -> Dict[str, Tuple[str, str]]:
+        return self._ensure_library(mod)["exports"]
+
+    def _ensure_library(self, mod: str, node: Optional[ast.AST] = None) -> Dict[str, Any]:
+        if mod in self._lib_loaded:
+            return self._lib_loaded[mod]
+        lineno = getattr(node, "lineno", None)
+        if mod in self._lib_loading:
+            raise CompileError("内置库之间存在循环导入: %s" % mod, lineno)
+        self._lib_loading.add(mod)
+        try:
+            source = libs.get_source(mod)
+        except FileNotFoundError:
+            self._lib_loading.discard(mod)
+            names = libs.library_names()
+            raise CompileError("不支持的模块: %s（不在内置库中；可用库 %d 个：%s）"
+                               % (mod, len(names), ", ".join(names)), lineno)
+        try:
+            info = libs.transform_library(mod, source, self._get_lib_exports)
+        except (SyntaxError, ValueError) as exc:
+            self._lib_loading.discard(mod)
+            raise CompileError("加载内置库 %s 失败: %s" % (mod, exc), lineno) from exc
+        self._lib_loading.discard(mod)
+        self._lib_loaded[mod] = info
+        self._lib_load_order.append(mod)
+        return info
+
+    def _preprocess_libraries(self, tree: ast.Module) -> ast.Module:
+        new_body: List[ast.stmt] = []
+        lib_fns: List[ast.stmt] = []
+        emitted: Set[str] = set()
+
+        def emit_pending() -> None:
+            for m in self._lib_load_order:
+                if m in emitted:
+                    continue
+                emitted.add(m)
+                info = self._lib_loaded[m]
+                for alias, pair in info["builtin_imports"].items():
+                    self.imports[alias] = pair
+                for alias, dep in info["lib_module_imports"].items():
+                    self._lib_modules[alias] = dep
+                for orig in info["fn_names"]:
+                    mname = libs.fn_name(m, orig)
+                    self._display_names[mname] = "%s.%s" % (m, orig)
+                    self._lib_fn_origin[mname] = (m, orig)
+                for orig in info["var_names"]:
+                    self._display_names[libs.var_name(m, orig)] = "%s.%s" % (m, orig)
+                new_body.extend(info["top_stmts"])
+                lib_fns.extend(info["fn_stmts"])
+
+        def register_alias(local: str, pair: Tuple[str, str], node: ast.AST) -> None:
+            kind, mangled = pair
+            if kind == "fn":
+                self._lib_fn_aliases[local] = mangled
+            else:
+                self._lib_var_aliases[local] = mangled
+
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                keep = []
+                for alias in node.names:
+                    mod = alias.name
+                    if mod not in libs.BUILTIN_MODULES and libs.is_library(mod):
+                        self._ensure_library(mod, node)
+                        emit_pending()
+                        self._lib_modules[alias.asname or mod] = mod
+                    else:
+                        keep.append(alias)
+                if keep:
+                    node.names = keep
+                    new_body.append(node)
+                continue
+            if isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if not node.level and mod not in libs.BUILTIN_MODULES and libs.is_library(mod):
+                    info = self._ensure_library(mod, node)
+                    emit_pending()
+                    for alias in node.names:
+                        if alias.name == "*":
+                            for nm, pair in info["exports"].items():
+                                if not nm.startswith("_"):
+                                    register_alias(nm, pair, node)
+                        else:
+                            pair = info["exports"].get(alias.name)
+                            if pair is None:
+                                avail = ", ".join(sorted(k for k in info["exports"] if not k.startswith("_")))
+                                raise CompileError("库 %s 没有导出 %s（可用：%s）" % (mod, alias.name, avail),
+                                                   getattr(node, "lineno", None))
+                            register_alias(alias.asname or alias.name, pair, node)
+                    continue
+                new_body.append(node)
+                continue
+            new_body.append(node)
+        tree.body = new_body + lib_fns
+        return tree
+
+    # ------------------------------------------------------------------
     # 顶层编译入口
     # ------------------------------------------------------------------
     def compile(self, source: str) -> CompiledProgram:
@@ -2032,6 +2551,8 @@ class Compiler:
             tree = ast.parse(source)
         except SyntaxError as exc:
             raise CompileError("语法错误: %s" % (exc.msg or "invalid syntax"), exc.lineno, exc.offset) from exc
+
+        tree = self._preprocess_libraries(tree)
 
         # 0) 收集函数定义并校验；预先登记模块顶层 import（供 const()/常量求值使用）
         for node in tree.body:
@@ -2081,7 +2602,8 @@ class Compiler:
         self.const_locals = {}
         self._const_stmts = set()
         loaded_before: Set[str] = set()
-        forbidden_mod = set(self.function_order) | self._global_mutated | set(self.imports)
+        forbidden_mod = (set(self.function_order) | self._global_mutated | set(self.imports)
+                         | set(self._lib_modules) | set(self._lib_fn_aliases) | set(self._lib_var_aliases))
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
                                  ast.Import, ast.ImportFrom)):
@@ -2120,7 +2642,8 @@ class Compiler:
             self.const_locals = ctx.const_locals
             loaded_before = set()
             forbidden_fn = (self._module_names_all | set(self.function_order)
-                            | set(self.imports) | self._global_mutated)
+                            | set(self.imports) | self._global_mutated
+                            | set(self._lib_modules) | set(self._lib_fn_aliases) | set(self._lib_var_aliases))
             for s in fnode.body:
                 self._try_const_bind(s, self._fn_assign_counts[name], loaded_before,
                                      ctx.const_locals, forbidden_fn,
@@ -2218,8 +2741,8 @@ class Compiler:
             bytecode=code,
             relocs=relocs,
             entry=entry,
-            functions=fn_entries,
-            globals={k: v for k, v in self.globals.items() if not k.startswith("##")},
+            functions={self._display_names.get(k, k): v for k, v in fn_entries.items()},
+            globals={self._display_names.get(k, k): v for k, v in self.globals.items() if not k.startswith("##")},
             xram_used=self.xram_top,
             xram_limit=self.xram_limit,
             labels=labels,
@@ -2246,7 +2769,7 @@ class Compiler:
             color[name] = GRAY
             for callee in self.call_graph.get(name, ()):  # type: ignore[arg-type]
                 if color.get(callee) == GRAY:
-                    cycle = " -> ".join(stack + [name, callee])
+                    cycle = " -> ".join(self._display_names.get(n, n) for n in stack + [name, callee])
                     raise CompileError("不支持递归调用: %s（8051 硬件栈很小，请改用循环）" % cycle)
                 if color.get(callee) == WHITE:
                     dfs(callee, stack + [name])
@@ -2557,15 +3080,28 @@ class _ConstFnInterp:
                 if len(node.args) != 1:
                     c._const_err("const() 需要 1 个参数", node)
                 return self._eval(node.args[0])
+            target = None
+            if isinstance(func, ast.Name) and func.id in c.functions:
+                target = func.id
+            else:
+                target = c._resolve_lib_fn(func)
+            if target is not None:
+                vals = [self._eval(a) for a in node.args]
+                res = c._const_eval_user_call(target, vals)
+                if res is _NOT_CONST:
+                    raise _ConstBail()
+                return res
+            if isinstance(func, ast.Attribute):
+                base = self._eval(func.value)
+                vals = [self._eval(a) for a in node.args]
+                res = c._apply_const_method(base, func.attr, vals, node)
+                if res is _NOT_CONST:
+                    raise _ConstBail()
+                return res
             if isinstance(func, ast.Name):
                 name = func.id
-                if name in c.functions:
-                    vals = [self._eval(a) for a in node.args]
-                    res = c._const_eval_user_call(name, vals)
-                    if res is _NOT_CONST:
-                        raise _ConstBail()
-                    return res
-                if name in ("len", "abs", "int", "round", "bool", "str", "repr", "min", "max", "chr", "ord"):
+                if name in ("len", "abs", "int", "round", "bool", "str", "repr", "min", "max",
+                            "chr", "ord", "sum", "sorted", "reversed", "tuple", "list"):
                     vals = [self._eval(a) for a in node.args]
                     res = c._apply_const_builtin(name, vals, node)
                     if res is _NOT_CONST:

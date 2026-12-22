@@ -13,9 +13,9 @@ from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QKeySequence, QT
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog,
                                QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
-                               QSizePolicy, QSplitter, QStatusBar, QTabWidget, QTextEdit,
-                               QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
-                               QWidget)
+                               QSizePolicy, QSplitter, QStackedWidget, QStatusBar, QTabWidget,
+                               QTextEdit, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from py51 import __version__
 from py51.devices import DEFAULT_DEVICE, Device, all_devices, find as find_device, get as get_device
@@ -53,6 +53,11 @@ SYNTAX_HELP = """<h3 style="color:#4c9aff">py51 语法速查（MicroPython 风�
 <p><b>串口</b>：<code>u = UART(0, 115200)</code>；<code>u.write(65)</code> 发送一个字节，<code>u.read()</code> 阻塞读取一个字节。
 波特率以工具栏“波特率”设置为准。</p>
 <p><b>入口</b>：<code>if __name__ == "__main__":</code> 会被直接展开执行（模块顶层代码总是按顺序执行）。</p>
+<p><b>内置库</b>：<code>import 库名</code> 或 <code>from 库名 import 函数</code> 即可直接调用，无需安装或拷贝文件；
+左侧「内置库」面板可浏览全部库的说明与示例。例如：<br>
+<code>import ssd1306</code> → <code>ssd1306.init(12, 14)</code> → <code>ssd1306.text(0, 0, "Hello")</code> → <code>ssd1306.show()</code><br>
+<code>from math import gcd, map_range</code>、<code>from crc import crc16</code>、<code>import ds18b20</code>、<code>import lcd1602</code> 等均可直接使用。
+库源码会按需内联进程序，只有实际调用的函数才会生成代码；纯函数在参数为常量时仍会在编译期求值。</p>
 <p><b>资源</b>：内置运行时约占 1.8KB Flash；变量与表达式栈放在 XRAM，每个变量 2 字节；编译期常量不占 XRAM，编译器会自动消去未使用的纯函数，并在编译时校验是否超出所选芯片容量。</p>
 """
 
@@ -135,7 +140,7 @@ class MainWindow(QMainWindow):
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
 
-        # ---------- 活动栏（VS Code 风格） ----------
+        # ---------- 活动栏 ----------
         activity_bar = QWidget()
         activity_bar.setObjectName("activityBar")
         activity_bar.setFixedWidth(44)
@@ -156,29 +161,39 @@ class MainWindow(QMainWindow):
             self.act_buttons[key] = b
             return b
 
-        activity("explorer", "▤", "资源管理器 (Ctrl+Shift+E)", self.toggle_sidebar).setChecked(True)
+        activity("explorer", "▤", "资源管理器 (Ctrl+Shift+E)", lambda: self.show_side(0)).setChecked(True)
+        activity("library", "▦", "内置库 (Ctrl+Shift+L)", lambda: self.show_side(1))
         body.addWidget(activity_bar)
 
         self.main_split = QSplitter(Qt.Orientation.Horizontal)
         body.addWidget(self.main_split, 1)
         root.addLayout(body, 1)
 
-        # ---------- 左侧：资源管理器 ----------
+        # ---------- 左侧：资源管理器 / 内置库 ----------
         left = QWidget()
         left.setObjectName("sidePanel")
-        left.setMinimumWidth(190)
+        left.setMinimumWidth(216)
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
         lv.setSpacing(0)
-        head = QLabel("资源管理器")
-        head.setObjectName("sideHeader")
-        lv.addWidget(head)
+
+        self.side_tabs = QTabWidget()
+        self.side_tabs.setObjectName("sideTabs")
+        self.side_tabs.setDocumentMode(True)
+        self.side_tabs.currentChanged.connect(lambda _i: self._sync_activity_checks())
+        lv.addWidget(self.side_tabs, 1)
+
+        # --- 资源管理器页 ---
+        explorer_page = QWidget()
+        ev = QVBoxLayout(explorer_page)
+        ev.setContentsMargins(0, 0, 0, 0)
+        ev.setSpacing(0)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.setIndentation(14)
         self.tree.setAnimated(True)
         self.tree.itemDoubleClicked.connect(self.on_tree_double_click)
-        lv.addWidget(self.tree, 1)
+        ev.addWidget(self.tree, 1)
         btn_row = QHBoxLayout()
         btn_row.setContentsMargins(8, 8, 8, 8)
         btn_row.setSpacing(6)
@@ -189,7 +204,72 @@ class MainWindow(QMainWindow):
         b_refresh.clicked.connect(self.refresh_tree)
         btn_row.addWidget(b_open_dir, 1)
         btn_row.addWidget(b_refresh)
-        lv.addLayout(btn_row)
+        ev.addLayout(btn_row)
+        self.side_tabs.addTab(explorer_page, "文件")
+
+        # --- 内置库页 ---
+        lib_page = QWidget()
+        lb = QVBoxLayout(lib_page)
+        lb.setContentsMargins(6, 6, 6, 6)
+        lb.setSpacing(6)
+        self.lib_search = QLineEdit()
+        self.lib_search.setPlaceholderText("搜索内置库（名称 / 功能）")
+        self.lib_search.setClearButtonEnabled(True)
+        self.lib_search.textChanged.connect(self.filter_libraries)
+        lb.addWidget(self.lib_search)
+        self.lib_tree = QTreeWidget()
+        self.lib_tree.setObjectName("libTree")
+        self.lib_tree.setHeaderHidden(True)
+        self.lib_tree.setIndentation(12)
+        self.lib_tree.setAnimated(True)
+        self.lib_tree.currentItemChanged.connect(self.on_library_selected)
+        self.lib_tree.itemDoubleClicked.connect(self.on_library_double_click)
+        lb.addWidget(self.lib_tree, 2)
+        detail_box = QWidget()
+        detail_box.setObjectName("libDetail")
+        dv = QVBoxLayout(detail_box)
+        dv.setContentsMargins(8, 8, 8, 8)
+        dv.setSpacing(5)
+        self.lib_title = QLabel("选择一个内置库查看说明")
+        self.lib_title.setObjectName("libTitle")
+        self.lib_title.setWordWrap(True)
+        dv.addWidget(self.lib_title)
+        self.lib_summary = QLabel("")
+        self.lib_summary.setObjectName("mutedLabel")
+        self.lib_summary.setWordWrap(True)
+        dv.addWidget(self.lib_summary)
+        self.lib_exports = QLabel("")
+        self.lib_exports.setObjectName("libExports")
+        self.lib_exports.setWordWrap(True)
+        dv.addWidget(self.lib_exports)
+        self.lib_example = QPlainTextEdit()
+        self.lib_example.setObjectName("libExample")
+        self.lib_example.setReadOnly(True)
+        self.lib_example.setFont(QFont("Consolas", 9))
+        self.lib_example.setFixedHeight(132)
+        dv.addWidget(self.lib_example)
+        lib_btns = QHBoxLayout()
+        lib_btns.setSpacing(4)
+        b_new = QPushButton("新建示例")
+        b_new.setToolTip("用该库的示例代码新建一个未命名文件")
+        b_new.clicked.connect(self.new_library_example)
+        b_ins = QPushButton("插入")
+        b_ins.setToolTip("把示例代码插入当前编辑器光标处")
+        b_ins.clicked.connect(self.insert_library_example)
+        b_copy = QPushButton("复制")
+        b_copy.setToolTip("复制示例代码到剪贴板")
+        b_copy.clicked.connect(self.copy_library_example)
+        lib_btns.addWidget(b_new, 1)
+        lib_btns.addWidget(b_ins)
+        lib_btns.addWidget(b_copy)
+        dv.addLayout(lib_btns)
+        lb.addWidget(detail_box, 1)
+        self.side_tabs.addTab(lib_page, "内置库")
+        self._lib_items: List[Dict] = []
+        self._lib_by_name: Dict[str, Dict] = {}
+        self._lib_cache: Dict[str, Dict] = {}
+        self._current_library: Optional[str] = None
+        self.refresh_libraries()
         self.main_split.addWidget(left)
 
         # ---------- 右侧：编辑器 + 底部面板 ----------
@@ -197,13 +277,17 @@ class MainWindow(QMainWindow):
         self.right_split = right_split
         self.main_split.addWidget(right_split)
 
+        self.editor_stack = QStackedWidget()
+        self.welcome = self._build_welcome()
+        self.editor_stack.addWidget(self.welcome)
         self.tabwidget = QTabWidget()
         self.tabwidget.setTabsClosable(True)
         self.tabwidget.setMovable(True)
         self.tabwidget.setDocumentMode(True)
         self.tabwidget.tabCloseRequested.connect(self.close_tab)
         self.tabwidget.currentChanged.connect(self.on_tab_changed)
-        right_split.addWidget(self.tabwidget)
+        self.editor_stack.addWidget(self.tabwidget)
+        right_split.addWidget(self.editor_stack)
 
         self.bottom = QTabWidget()
         self.bottom.setDocumentMode(True)
@@ -325,7 +409,212 @@ class MainWindow(QMainWindow):
         right_split.setSizes([560, 240])
         self.main_split.setStretchFactor(0, 0)
         self.main_split.setStretchFactor(1, 1)
-        self.main_split.setSizes([230, 1090])
+        self.main_split.setSizes([250, 1070])
+
+    def _build_welcome(self) -> QWidget:
+        """无打开文件时显示的欢迎页。"""
+        page = QWidget()
+        page.setObjectName("welcomePage")
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(48, 40, 48, 40)
+        outer.setSpacing(0)
+        outer.addStretch(1)
+
+        title = QLabel("py51 Studio")
+        title.setObjectName("welcomeTitle")
+        outer.addWidget(title)
+        sub = QLabel("把 MicroPython 风格的 Python 编译为 STC 8051 单片机的 Intel HEX")
+        sub.setObjectName("welcomeSub")
+        outer.addWidget(sub)
+        outer.addSpacing(24)
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
+        for text, tip, slot, primary in (
+            ("新建文件", "新建一个空白 Python 文件 (Ctrl+N)", self.new_file, True),
+            ("打开文件…", "打开本地 .py 文件 (Ctrl+O)", self.open_file_dialog, False),
+            ("打开示例", "打开内置示例程序", self.open_welcome_example, False),
+            ("浏览内置库", "在左侧查看全部内置库与示例", lambda: self.show_side(1), False),
+        ):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            if primary:
+                b.setObjectName("primary")
+            b.clicked.connect(slot)
+            btn_row.addWidget(b)
+        btn_row.addStretch(1)
+        outer.addLayout(btn_row)
+        outer.addSpacing(28)
+
+        from py51 import libraries as _libs
+        lib_count = len(_libs.library_names())
+        cards = QHBoxLayout()
+        cards.setSpacing(12)
+        for head, body in (
+            ("内置 %d 个常用库" % lib_count,
+             "ssd1306、lcd1602、i2c、dht11、ds18b20、pid、crc 等\nimport 即可直接调用，无需安装"),
+            ("内置 8051 模拟器",
+             "F5 一键运行并查看串口输出\n无需连接硬件即可验证逻辑"),
+            ("直出 Intel HEX",
+             "F6 编译生成 HEX，F7 串口 ISP 烧录\n支持 150+ 款 STC 芯片型号"),
+        ):
+            card = QWidget()
+            card.setObjectName("welcomeCard")
+            cv = QVBoxLayout(card)
+            cv.setContentsMargins(16, 14, 16, 14)
+            cv.setSpacing(6)
+            hl = QLabel(head)
+            hl.setObjectName("cardTitle")
+            cv.addWidget(hl)
+            bl = QLabel(body)
+            bl.setObjectName("cardBody")
+            bl.setWordWrap(True)
+            cv.addWidget(bl)
+            cards.addWidget(card, 1)
+        outer.addLayout(cards)
+        outer.addStretch(2)
+        return page
+
+    def _sync_editor_area(self) -> None:
+        if len(self.tabs) == 0:
+            self.editor_stack.setCurrentWidget(self.welcome)
+        else:
+            self.editor_stack.setCurrentWidget(self.tabwidget)
+
+    def open_welcome_example(self) -> None:
+        demo = os.path.join(EXAMPLES_DIR, "hello.py")
+        if os.path.isfile(demo):
+            self.open_file(demo)
+        else:
+            self.new_file()
+
+    # ==================================================================
+    # 内置库浏览
+    # ==================================================================
+    def refresh_libraries(self) -> None:
+        from py51 import libraries as libs
+        self._lib_items = libs.list_libraries()
+        self._lib_by_name = {x["name"]: x for x in self._lib_items}
+        self.lib_tree.blockSignals(True)
+        self.lib_tree.clear()
+        cats: Dict[str, QTreeWidgetItem] = {}
+        for item in self._lib_items:
+            cat = item["category"]
+            if cat not in cats:
+                root = QTreeWidgetItem([cat])
+                f = root.font(0)
+                f.setBold(True)
+                root.setFont(0, f)
+                root.setFlags(root.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+                self.lib_tree.addTopLevelItem(root)
+                cats[cat] = root
+            it = QTreeWidgetItem(["%s  ·  %s" % (item["name"], item["title"])])
+            it.setData(0, Qt.ItemDataRole.UserRole, item["name"])
+            it.setToolTip(0, item["summary"])
+            cats[cat].addChild(it)
+        for root in cats.values():
+            root.setExpanded(True)
+        self.lib_tree.blockSignals(False)
+        self.filter_libraries(self.lib_search.text())
+
+    def filter_libraries(self, text: str) -> None:
+        q = (text or "").strip().lower()
+        for i in range(self.lib_tree.topLevelItemCount()):
+            root = self.lib_tree.topLevelItem(i)
+            shown = 0
+            for j in range(root.childCount()):
+                child = root.child(j)
+                name = child.data(0, Qt.ItemDataRole.UserRole) or ""
+                meta = self._lib_by_name.get(name, {})
+                hay = " ".join((name, meta.get("title", ""), meta.get("summary", ""), root.text(0))).lower()
+                visible = (not q) or (q in hay)
+                child.setHidden(not visible)
+                if visible:
+                    shown += 1
+            root.setHidden(shown == 0)
+            if q and shown:
+                root.setExpanded(True)
+
+    def _library_info(self, name: str) -> Dict:
+        if name in self._lib_cache:
+            return self._lib_cache[name]
+        from py51 import libraries as libs
+        src = libs.get_source(name)
+        funcs: List[str] = []
+        vars_: List[str] = []
+        try:
+            import ast
+            tree = ast.parse(src)
+            for n in tree.body:
+                if isinstance(n, ast.FunctionDef) and not n.name.startswith("_"):
+                    funcs.append(n.name)
+                elif isinstance(n, ast.Assign):
+                    for t in n.targets:
+                        if isinstance(t, ast.Name) and not t.id.startswith("_"):
+                            vars_.append(t.id)
+        except SyntaxError:
+            pass
+        info = {"source": src, "funcs": funcs, "vars": vars_}
+        self._lib_cache[name] = info
+        return info
+
+    def on_library_selected(self, current: Optional[QTreeWidgetItem], _previous=None) -> None:
+        if current is None:
+            return
+        name = current.data(0, Qt.ItemDataRole.UserRole)
+        if not name or name not in self._lib_by_name:
+            return
+        meta = self._lib_by_name[name]
+        self._current_library = name
+        info = self._library_info(name)
+        self.lib_title.setText("%s · %s" % (name, meta["title"]))
+        self.lib_summary.setText(meta["summary"])
+        parts = []
+        if info["funcs"]:
+            parts.append("函数：" + ", ".join(info["funcs"]))
+        if info["vars"]:
+            parts.append("变量：" + ", ".join(info["vars"]))
+        self.lib_exports.setText("\n".join(parts))
+        self.lib_example.setPlainText(meta["example"])
+
+    def on_library_double_click(self, item: QTreeWidgetItem, _col: int) -> None:
+        name = item.data(0, Qt.ItemDataRole.UserRole)
+        if name and name in self._lib_by_name:
+            self.open_library_example(name)
+
+    def open_library_example(self, name: str) -> None:
+        meta = self._lib_by_name.get(name)
+        if meta is None:
+            return
+        self.untitled_seq += 1
+        self._add_tab("%s_示例.py" % name, meta["example"] + "\n", None)
+        self._set_state("已载入内置库 %s 的示例代码" % name)
+
+    def new_library_example(self) -> None:
+        if self._current_library:
+            self.open_library_example(self._current_library)
+        else:
+            self._set_state("请先在列表中选择一个内置库", theme.YELLOW)
+
+    def insert_library_example(self) -> None:
+        name = self._current_library
+        if not name:
+            self._set_state("请先在列表中选择一个内置库", theme.YELLOW)
+            return
+        ed = self.current_editor()
+        if ed is None:
+            self.open_library_example(name)
+            return
+        ed.insertPlainText(self._lib_by_name[name]["example"] + "\n")
+        ed.setFocus()
+
+    def copy_library_example(self) -> None:
+        name = self._current_library
+        if not name:
+            self._set_state("请先在列表中选择一个内置库", theme.YELLOW)
+            return
+        QApplication.clipboard().setText(self._lib_by_name[name]["example"])
+        self._set_state("已复制 %s 示例代码" % name)
 
     def _build_menu(self) -> None:
         mb = self.menuBar()
@@ -354,6 +643,7 @@ class MainWindow(QMainWindow):
 
         m_view = mb.addMenu("视图")
         self._act(m_view, "资源管理器", "Ctrl+Shift+E", self.toggle_sidebar)
+        self._act(m_view, "内置库", "Ctrl+Shift+L", lambda: self.show_side(1))
         self._act(m_view, "底部面板", "Ctrl+J", self.toggle_panel)
         m_view.addSeparator()
         m_theme = m_view.addMenu("主题")
@@ -377,6 +667,7 @@ class MainWindow(QMainWindow):
 
         m_tool = mb.addMenu("工具")
         self._act(m_tool, "选择芯片型号…", "Ctrl+Shift+C", self.choose_chip)
+        self._act(m_tool, "内置库", None, lambda: self.show_side(1))
         self._act(m_tool, "串口监视器", None, lambda: self.show_bottom(self.mon_tab_index, "serial"))
         self._act(m_tool, "刷新串口列表", None, self.refresh_ports)
         m_tool.addSeparator()
@@ -413,6 +704,7 @@ class MainWindow(QMainWindow):
         btn("新建", "新建文件 (Ctrl+N)", self.new_file)
         btn("打开", "打开文件 (Ctrl+O)", self.open_file_dialog)
         btn("保存", "保存文件 (Ctrl+S)", self.save_file)
+        btn("内置库", "浏览内置库与示例 (Ctrl+Shift+L)", lambda: self.show_side(1))
         tb.addSeparator()
 
         self.chip_btn = QToolButton()
@@ -483,21 +775,50 @@ class MainWindow(QMainWindow):
         sb.addWidget(self.lbl_state, 1)
         self.lbl_chip = QLabel("")
         self.lbl_flash = QLabel("")
+        from py51 import libraries as _libs
+        self.lbl_libs = QLabel("内置库 %d" % len(_libs.library_names()))
+        self.lbl_libs.setToolTip("内置常用库数量，点击左侧 ▦ 或按 Ctrl+Shift+L 浏览")
         self.lbl_pos = QLabel("行 1, 列 1")
         self.progress = QProgressBar()
         self.progress.setFixedWidth(150)
         self.progress.setVisible(False)
         sb.addPermanentWidget(self.progress)
+        sb.addPermanentWidget(self.lbl_libs)
         sb.addPermanentWidget(self.lbl_chip)
         sb.addPermanentWidget(self.lbl_flash)
         sb.addPermanentWidget(self.lbl_pos)
 
     # ---------- 视图与主题 ----------
-    def toggle_sidebar(self) -> None:
+    def show_side(self, index: int) -> None:
         panel = self.main_split.widget(0)
-        visible = not panel.isVisible()
-        panel.setVisible(visible)
-        self.act_buttons["explorer"].setChecked(visible)
+        if not panel.isVisible():
+            panel.setVisible(True)
+        self.side_tabs.setCurrentIndex(index)
+        self._sync_activity_checks()
+
+    def _sync_activity_checks(self) -> None:
+        if not hasattr(self, "act_buttons") or not hasattr(self, "main_split"):
+            return
+        panel = self.main_split.widget(0)
+        if panel is None:
+            return
+        visible = panel.isVisible()
+        idx = self.side_tabs.currentIndex() if hasattr(self, "side_tabs") else 0
+        if "explorer" in self.act_buttons:
+            self.act_buttons["explorer"].setChecked(visible and idx == 0)
+        if "library" in self.act_buttons:
+            self.act_buttons["library"].setChecked(visible and idx == 1)
+
+    def toggle_sidebar(self, tab=None) -> None:
+        if isinstance(tab, bool):
+            tab = None
+        panel = self.main_split.widget(0)
+        if tab is not None:
+            panel.setVisible(True)
+            self.side_tabs.setCurrentIndex(int(tab))
+        else:
+            panel.setVisible(not panel.isVisible())
+        self._sync_activity_checks()
 
     def toggle_panel(self) -> None:
         visible = not self.bottom.isVisible()
@@ -605,6 +926,7 @@ class MainWindow(QMainWindow):
         idx = self.tabwidget.addTab(wrapper, name)
         self.tabs.append(tab)
         self.tabwidget.setCurrentIndex(idx)
+        self._sync_editor_area()
         editor.setFocus()
         return tab
 
@@ -696,6 +1018,8 @@ class MainWindow(QMainWindow):
         self.tabs.pop(index)
         self.tabwidget.removeTab(index)
         tab["widget"].deleteLater()
+        self._sync_editor_area()
+        self.update_cursor_pos()
 
     def on_tab_changed(self, _idx: int) -> None:
         self.update_cursor_pos()
@@ -1293,14 +1617,16 @@ class MainWindow(QMainWindow):
         box.exec()
 
     def show_about(self) -> None:
+        from py51 import libraries as _libs
         QMessageBox.about(self, "关于 py51 Studio",
                           "<h3>py51 Studio %s</h3>"
                           "<p>把 MicroPython 风格的 Python 子集编译为 8051 内核 STC 单片机的 Intel HEX。</p>"
                           "<p>零依赖一体化：已自带 Python 解释器、Qt 图形界面与 pyserial，"
                           "无需安装任何运行环境；内置编译器 + 8051 汇编器 + 虚拟机运行时 + 模拟器直出 HEX；"
-                          "支持 %d 个 STC 型号选择、串口 ISP 烧录与串口监视器。</p>"
+                          "支持 %d 个 STC 型号选择、%d 个内置常用库（可直接 import 调用）、"
+                          "串口 ISP 烧录与串口监视器。</p>"
                           "<p style='color:#8a8f98'>协议参考：stcgal（MIT）。本工具为独立实现，与 STC 官方无关。</p>"
-                          % (__version__, len(all_devices())))
+                          % (__version__, len(all_devices()), len(_libs.library_names())))
 
 
 def main(initial_file: Optional[str] = None) -> int:

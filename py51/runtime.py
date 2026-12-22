@@ -181,6 +181,11 @@ op_tab:
         LJMP    op_pin_read
         LJMP    op_uart_write
         LJMP    op_uart_read
+        LJMP    op_tload8
+        LJMP    op_tload16
+        LJMP    op_load8
+        LJMP    op_store8
+        LJMP    op_push_taddr
 
 ; ===================== 基础子程序 =====================
 ; 取 1 字节到 A，pc++
@@ -989,6 +994,103 @@ op_uart_read:
         MOV     val_lo, A
         MOV     val_hi, #0
         LCALL   push
+        LJMP    vm_loop
+
+; ===================== 常量表 / 字节数组访问 =====================
+; 从 Flash 常量表读取 1 字节：栈 [基址, 下标] -> 字节
+op_tload8:
+        LCALL   pop
+        MOV     b_lo, val_lo
+        MOV     b_hi, val_hi
+        LCALL   pop
+        MOV     A, val_lo
+        ADD     A, b_lo
+        MOV     DPL, A
+        MOV     A, val_hi
+        ADDC    A, b_hi
+        MOV     DPH, A
+        CLR     A
+        MOVC    A, @A+DPTR
+        MOV     val_lo, A
+        MOV     val_hi, #0
+        LCALL   push
+        LJMP    vm_loop
+
+; 从 Flash 常量表读取 1 个字（小端 16 位）：栈 [基址, 下标] -> 值
+op_tload16:
+        LCALL   pop
+        MOV     A, val_lo
+        ADD     A, val_lo
+        MOV     b_lo, A
+        MOV     A, val_hi
+        RLC     A
+        MOV     b_hi, A
+        LCALL   pop
+        MOV     A, val_lo
+        ADD     A, b_lo
+        MOV     DPL, A
+        MOV     A, val_hi
+        ADDC    A, b_hi
+        MOV     DPH, A
+        CLR     A
+        MOVC    A, @A+DPTR
+        MOV     b_lo, A
+        INC     DPTR
+        CLR     A
+        MOVC    A, @A+DPTR
+        MOV     val_lo, b_lo
+        MOV     val_hi, A
+        LCALL   push
+        LJMP    vm_loop
+
+; 读取 XRAM 字节数组：栈 [数组基址, 下标] -> 字节
+op_load8:
+        LCALL   pop
+        MOV     b_lo, val_lo
+        MOV     b_hi, val_hi
+        LCALL   pop
+        MOV     A, val_lo
+        ADD     A, b_lo
+        MOV     DPL, A
+        MOV     A, val_hi
+        ADDC    A, b_hi
+        MOV     DPH, A
+        MOVX    A, @DPTR
+        MOV     val_lo, A
+        MOV     val_hi, #0
+        LCALL   push
+        LJMP    vm_loop
+
+; 写入 XRAM 字节数组：栈 [数组基址, 下标, 值] -> 无
+op_store8:
+        LCALL   pop
+        MOV     R4, val_lo
+        LCALL   pop
+        MOV     b_lo, val_lo
+        MOV     b_hi, val_hi
+        LCALL   pop
+        MOV     A, val_lo
+        ADD     A, b_lo
+        MOV     DPL, A
+        MOV     A, val_hi
+        ADDC    A, b_hi
+        MOV     DPH, A
+        MOV     A, R4
+        MOVX    @DPTR, A
+        LJMP    vm_loop
+
+; 压入紧随其后的内联常量表地址，并跳过表数据
+op_push_taddr:
+        LCALL   fetch16
+        MOV     val_lo, pc_lo
+        MOV     val_hi, pc_hi
+        LCALL   push
+        MOV     A, pc_lo
+        ADD     A, t2
+        MOV     pc_lo, A
+        MOV     A, pc_hi
+        ADDC    A, t3
+        MOV     pc_hi, A
         LJMP    vm_loop
 
 ; ===================== 数据区 =====================

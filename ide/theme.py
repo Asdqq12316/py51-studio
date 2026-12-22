@@ -1,6 +1,6 @@
 """IDE 配色与主题（深色 / 浅色 / 高对比）。
 
-颜色以 VS Code 内置主题为参照，保持克制、专业的编辑器观感。
+三套主题共享同一组语义色板，保持克制、清晰的编辑器观感。
 `apply_theme()` 会同时更新本模块的全局颜色常量与 QSS，这样已使用
 `theme.ACCENT` 等颜色的代码在切换主题后也能自动跟随。
 """
@@ -162,6 +162,28 @@ QPlainTextEdit#shellOut, QTextEdit#shellOut { background: $BG_INPUT; }
 #shellPrompt { color: $GREEN; font-family: Consolas; font-weight: bold; }
 #mutedLabel { color: $TEXT_MUTED; }
 #serialText, #infoText, #helpText { background: $BG_INPUT; border: 1px solid $BORDER; border-radius: 3px; }
+
+QTabWidget#sideTabs::pane { border: none; background: $BG_PANEL; }
+QTabWidget#sideTabs QTabBar { background: $BG_PANEL; }
+QTabWidget#sideTabs QTabBar::tab { padding: 5px 10px; min-width: 40px; font-size: 9pt;
+                                   background: $BG_PANEL; color: $TEXT_MUTED;
+                                   border-bottom: 2px solid transparent; }
+QTabWidget#sideTabs QTabBar::tab:selected { background: $BG_PANEL; color: $TEXT;
+                                            border-bottom-color: $ACCENT; }
+QTabWidget#sideTabs QTabBar::tab:hover:!selected { background: $BG_ELEV; color: $TEXT; }
+#libDetail { background: $BG; border: 1px solid $BORDER; border-radius: 4px; }
+#libTitle { color: $TEXT; font-weight: 600; }
+#libExports { color: $CYAN; font-size: 9pt; }
+#libExample { background: $BG_INPUT; color: $TEXT; border: 1px solid $BORDER; border-radius: 3px;
+              font-family: $FONT_MONO; font-size: 9pt; }
+QTreeWidget#libTree::item { padding: 3px 2px; }
+
+#welcomePage { background: $BG; }
+#welcomeTitle { color: $TEXT; font-size: 30pt; font-weight: 700; }
+#welcomeSub { color: $TEXT_MUTED; font-size: 11pt; padding-top: 6px; }
+#welcomeCard { background: $BG_PANEL; border: 1px solid $BORDER; border-radius: 6px; }
+#cardTitle { color: $ACCENT; font-weight: 600; font-size: 10.5pt; }
+#cardBody { color: $TEXT_MUTED; font-size: 9.5pt; }
 
 QStatusBar { background: $STATUS_BG; border-top: none; color: $STATUS_TEXT; }
 QStatusBar::item { border: none; }

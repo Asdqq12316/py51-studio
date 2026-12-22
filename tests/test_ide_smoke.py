@@ -196,11 +196,12 @@ class TestIdeSmoke(unittest.TestCase):
         self.assertIn("串口库 (pyserial)", names)
         self.assertIn("编译器直出 HEX", names)
         self.assertIn("内置 8051 仿真", names)
-        self.assertEqual(len(report["checks"]), 7)
+        self.assertIn("内置常用库", names)
+        self.assertEqual(len(report["checks"]), 8)
         import tempfile
         path = os.path.join(tempfile.mkdtemp(prefix="py51_selftest_"), "report.json")
         self.assertEqual(write_report(report, path), path)
-        self.assertIn("结论：7/7 项通过", format_report(report))
+        self.assertIn("结论：8/8 项通过", format_report(report))
         with open(path, encoding="utf-8") as fh:
             import json
             self.assertTrue(json.load(fh)["ok"])
@@ -280,6 +281,73 @@ class TestIdeSmoke(unittest.TestCase):
             self.assertTrue(win.bottom.isVisible())
             self.assertEqual(win.bottom.currentIndex(), win.mon_tab_index)
             win.set_theme("深色")
+        finally:
+            win.settings.clear()
+            win.close()
+
+
+    def test_11_library_browser(self):
+        win = self.make_window()
+        try:
+            win.show_side(1)
+            self.assertEqual(win.side_tabs.currentIndex(), 1)
+            self.assertGreaterEqual(len(win._lib_items), 50)
+            self.assertIn("ssd1306", win._lib_by_name)
+            # 搜索过滤
+            win.lib_search.setText("ssd1306")
+            pump(self.app, 0.05)
+            visible = []
+            for i in range(win.lib_tree.topLevelItemCount()):
+                root = win.lib_tree.topLevelItem(i)
+                if root.isHidden():
+                    continue
+                for j in range(root.childCount()):
+                    ch = root.child(j)
+                    if not ch.isHidden():
+                        visible.append(ch.data(0, Qt.ItemDataRole.UserRole))
+            self.assertEqual(visible, ["ssd1306"])
+            # 选中后显示详情与示例
+            for i in range(win.lib_tree.topLevelItemCount()):
+                root = win.lib_tree.topLevelItem(i)
+                for j in range(root.childCount()):
+                    ch = root.child(j)
+                    if ch.data(0, Qt.ItemDataRole.UserRole) == "ssd1306":
+                        win.lib_tree.setCurrentItem(ch)
+            pump(self.app, 0.05)
+            self.assertIn("ssd1306", win.lib_title.text())
+            self.assertIn("ssd1306.init", win.lib_example.toPlainText())
+            self.assertIn("text", win.lib_exports.text())
+            # 新建示例并编译
+            win.lib_search.setText("")
+            win.new_library_example()
+            pump(self.app, 0.1)
+            tab = win.current_tab()
+            self.assertIn("ssd1306", tab["name"])
+            self.assertIn("ssd1306.show()", tab["editor"].toPlainText())
+            win.compile_only()
+            ok = pump(self.app, until=lambda: win.build_worker is not None and not win.build_worker.isRunning(),
+                      timeout=60)
+            pump(self.app, 0.2)
+            self.assertTrue(ok)
+            self.assertIn("编译成功", win.shell.toPlainText())
+        finally:
+            win.stop_all(silent=True)
+            win.settings.clear()
+            win.close()
+
+    def test_12_welcome_and_empty_state(self):
+        win = self.make_window()
+        try:
+            self.assertEqual(len(win.tabs), 1)
+            self.assertIs(win.editor_stack.currentWidget(), win.tabwidget)
+            win.close_tab(0)
+            pump(self.app, 0.1)
+            self.assertEqual(len(win.tabs), 0)
+            self.assertIs(win.editor_stack.currentWidget(), win.welcome)
+            win.open_welcome_example()
+            pump(self.app, 0.1)
+            self.assertEqual(len(win.tabs), 1)
+            self.assertIs(win.editor_stack.currentWidget(), win.tabwidget)
         finally:
             win.settings.clear()
             win.close()

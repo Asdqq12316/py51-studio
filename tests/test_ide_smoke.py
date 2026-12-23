@@ -197,11 +197,12 @@ class TestIdeSmoke(unittest.TestCase):
         self.assertIn("编译器直出 HEX", names)
         self.assertIn("内置 8051 仿真", names)
         self.assertIn("内置常用库", names)
-        self.assertEqual(len(report["checks"]), 8)
+        self.assertIn("内网 Web 服务", names)
+        self.assertEqual(len(report["checks"]), 9)
         import tempfile
         path = os.path.join(tempfile.mkdtemp(prefix="py51_selftest_"), "report.json")
         self.assertEqual(write_report(report, path), path)
-        self.assertIn("结论：8/8 项通过", format_report(report))
+        self.assertIn("结论：9/9 项通过", format_report(report))
         with open(path, encoding="utf-8") as fh:
             import json
             self.assertTrue(json.load(fh)["ok"])

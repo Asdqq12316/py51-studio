@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>py51 Studio · 远程开发环境</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="app">
+  <!-- 顶部工具栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">py51</span>
+      <span class="brand-sub">Studio</span>
+      <span class="badge" id="verBadge">1.2.0</span>
+      <span class="badge badge-web">内网远程</span>
+    </div>
+    <div class="tool-group">
+      <label class="field">芯片
+        <select id="chipSelect" title="目标 STC 型号"></select>
+      </label>
+      <label class="field">时钟
+        <input id="clockInput" type="text" size="7" placeholder="默认">
+        <span class="unit">MHz</span>
+      </label>
+      <label class="field">波特率
+        <input id="baudInput" type="text" size="7" placeholder="默认">
+      </label>
+    </div>
+    <div class="tool-group actions">
+      <button id="btnSim" class="btn primary" title="F5 编译并在内置 8051 模拟器中运行">▶ 仿真</button>
+      <button id="btnBuild" class="btn" title="F6 编译生成 Intel HEX">⚙ 编译</button>
+      <button id="btnDownload" class="btn" title="下载最近一次编译的 HEX">↓ HEX</button>
+      <button id="btnFlash" class="btn warn" title="F7 通过服务器串口 ISP 烧录">↥ 烧录</button>
+      <span class="sep"></span>
+      <button id="btnTheme" class="btn ghost" title="切换主题">◐ 主题</button>
+      <button id="btnHelp" class="btn ghost" title="使用与部署说明">? 帮助</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- 活动栏 -->
+    <nav class="activity">
+      <button class="act active" data-side="files" title="文件与示例">▤</button>
+      <button class="act" data-side="libs" title="内置常用库 (54)">◈</button>
+      <button class="act" data-side="about" title="部署与连接信息">ⓘ</button>
+    </nav>
+
+    <!-- 左侧面板 -->
+    <aside class="sidebar" id="sidebar">
+      <!-- 文件页 -->
+      <section class="side-page active" id="side-files">
+        <div class="side-head">示例程序</div>
+        <div class="side-list" id="exampleList"></div>
+        <div class="side-head">本地草稿（浏览器保存）</div>
+        <div class="side-list" id="draftList"></div>
+        <div class="side-foot">
+          <button class="btn small" id="btnNew">+ 新建文件</button>
+          <button class="btn small ghost" id="btnSaveDraft">保存草稿</button>
+        </div>
+      </section>
+
+      <!-- 内置库页 -->
+      <section class="side-page" id="side-libs">
+        <div class="side-head">内置常用库 <span class="muted" id="libCount"></span></div>
+        <input id="libSearch" class="search" type="search" placeholder="搜索库名 / 分类 / 说明…">
+        <div class="side-list lib-tree" id="libTree"></div>
+        <div class="lib-detail" id="libDetail">
+          <div class="lib-title" id="libTitle">选择一个内置库</div>
+          <div class="lib-meta" id="libMeta"></div>
+          <div class="lib-summary" id="libSummary">左侧按分类浏览 54 个内置库，点击可查看说明与示例，无需安装或拷贝任何文件。</div>
+          <div class="lib-exports" id="libExports"></div>
+          <pre class="lib-example" id="libExample"></pre>
+          <div class="lib-btns">
+            <button class="btn small primary" id="btnLibInsert">插入代码</button>
+            <button class="btn small" id="btnLibNew">新建示例</button>
+            <button class="btn small ghost" id="btnLibSource">查看源码</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 关于页 -->
+      <section class="side-page" id="side-about">
+        <div class="side-head">连接与部署</div>
+        <div class="about-box" id="aboutBox">加载中…</div>
+      </section>
+    </aside>
+
+    <!-- 编辑区 -->
+    <main class="editor-zone">
+      <div class="tabs" id="tabs"></div>
+      <div class="editor-wrap" id="editorWrap">
+        <div class="gutter" id="gutter"></div>
+        <div class="code-area">
+          <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+          <textarea id="code" spellcheck="false" autocomplete="off" autocapitalize="off"
+                    placeholder="# 在此编写 MicroPython 风格 Python 代码，F5 仿真 / F6 编译 HEX"></textarea>
+        </div>
+      </div>
+      <div class="resource-bar" id="resourceBar">
+        <span class="muted">尚未编译</span>
+      </div>
+    </main>
+  </div>
+
+  <!-- 底部面板 -->
+  <section class="bottom" id="bottom">
+    <div class="bottom-tabs">
+      <button class="btab active" data-tab="output">输出 / 仿真</button>
+      <button class="btab" data-tab="problems">问题 <span class="count" id="problemCount"></span></button>
+      <button class="btab" data-tab="hex">HEX 预览</button>
+      <button class="btab" data-tab="serial">串口监视器</button>
+      <span class="flex"></span>
+      <button class="btn small ghost" id="btnClearOutput">清空</button>
+    </div>
+    <div class="bottom-body">
+      <pre class="btab-page active" id="tab-output">py51 Studio 远程开发环境就绪。点击「仿真」或按 F5 运行当前代码。</pre>
+      <div class="btab-page" id="tab-problems"><div id="problemList" class="problem-list"></div></div>
+      <pre class="btab-page" id="tab-hex">尚无 HEX 输出，请先编译。</pre>
+      <div class="btab-page" id="tab-serial">
+        <div class="serial-bar">
+          <label>串口 <select id="serialPort"></select></label>
+          <label>波特率 <input id="serialBaud" type="text" size="8" value="115200"></label>
+          <button class="btn small primary" id="btnSerialStart">连接</button>
+          <button class="btn small ghost" id="btnSerialStop">断开</button>
+          <span class="muted" id="serialState">串口位于服务器主机</span>
+        </div>
+        <pre class="serial-text" id="serialText"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 状态栏 -->
+  <footer class="statusbar">
+    <span id="statusMsg">已连接</span>
+    <span class="flex"></span>
+    <span id="statusPos">行 1, 列 1</span>
+    <span id="statusFlash">Flash —</span>
+    <span id="statusXram">XRAM —</span>
+    <span id="statusLibs">内置库 —</span>
+    <span class="status-ok" id="statusConn">● 在线</span>
+  </footer>
+</div>
+
+<!-- 弹窗：烧录 / 口令 / 帮助 -->
+<div class="modal-mask" id="modalMask" hidden>
+  <div class="modal">
+    <div class="modal-head"><span id="modalTitle">标题</span><button class="btn ghost small" id="modalClose">✕</button></div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot" id="modalFoot"></div>
+  </div>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

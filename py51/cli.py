@@ -154,6 +154,16 @@ def cmd_gui(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    from .webserver import main as server_main
+    argv = ["--server", "--host", args.host, "--port", str(args.port)]
+    if args.token:
+        argv += ["--token", args.token]
+    if args.max_cycles:
+        argv += ["--max-cycles", str(args.max_cycles)]
+    return server_main(argv)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="py51", description="Python → 8051 (STC 单片机) 编译器 / 烧录工具")
     p.add_argument("--version", action="version", version="py51 " + __version__)
@@ -198,6 +208,13 @@ def build_parser() -> argparse.ArgumentParser:
     pg = sub.add_parser("gui", help="启动图形化 IDE")
     pg.add_argument("file", nargs="?")
     pg.set_defaults(func=cmd_gui)
+
+    psrv = sub.add_parser("serve", help="启动内网 Web 服务（浏览器远程操作，无需本地客户端）")
+    psrv.add_argument("--host", default="0.0.0.0", help="监听地址，默认 0.0.0.0")
+    psrv.add_argument("--port", type=int, default=8765, help="监听端口，默认 8765")
+    psrv.add_argument("--token", default="", help="访问口令（也可设环境变量 PY51_SERVER_TOKEN）")
+    psrv.add_argument("--max-cycles", type=int, default=0, help="单次仿真周期上限")
+    psrv.set_defaults(func=cmd_serve)
     return p
 
 

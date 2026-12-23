@@ -17,10 +17,19 @@ a = Analysis(
         ("examples", "examples"),
         ("assets", "assets"),
         ("py51/lib", "py51/lib"),
+        ("py51/web", "py51/web"),
     ],
     hiddenimports=[
         "serial.tools.list_ports",
         "serial.tools.list_ports_windows",
+        # 内网 Web 服务所需的标准库模块（确保 frozen 模式下完整内置）
+        "http.server",
+        "socketserver",
+        "mimetypes",
+        "urllib.request",
+        "urllib.error",
+        "urllib.parse",
+        "threading",
     ],
     hookspath=[],
     hooksconfig={},
@@ -104,3 +113,8 @@ coll = COLLECT(
     upx_exclude=[],
     name="py51Studio",
 )
+
+# 把一键启动内网 Web 服务的脚本放到程序根目录（与 py51Studio.exe 同级）
+import shutil
+shutil.copy2(os.path.join(project_dir, "start_server.bat"),
+             os.path.join(DISTPATH, "py51Studio", "start_server.bat"))

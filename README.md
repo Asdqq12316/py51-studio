@@ -6,15 +6,15 @@
 
 把 `.py` 源码编译成标准 Intel HEX，内置 8051 仿真器与 STC 串口 ISP 烧录 —— 像 Thonny 一样简单，但更现代。
 
-[![Version](https://img.shields.io/badge/version-1.1.2-blue.svg)](../../releases/latest)
+[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](../../releases/latest)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Qt](https://img.shields.io/badge/Qt-6.12-41CD52?logo=qt&logoColor=white)](https://www.qt.io/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white)](../../releases/latest)
 [![Dependencies](https://img.shields.io/badge/dependencies-bundled-success)](#-零依赖安装即用)
-[![Tests](https://img.shields.io/badge/tests-62%20passed-brightgreen)](#-测试)
+[![Tests](https://img.shields.io/badge/tests-73%20passed-brightgreen)](#-测试)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[下载安装包](../../releases/latest) · [快速开始](#-快速开始) · [语言支持](#-支持的语言子集) · [芯片列表](#-芯片支持) · [常见问题](#-常见问题)
+[下载安装包](../../releases/latest) · [内网远程操作](#-内网远程操作浏览器访问) · [快速开始](#-快速开始) · [语言支持](#-支持的语言子集) · [芯片列表](#-芯片支持) · [常见问题](#-常见问题)
 
 ![py51 Studio 主界面](docs/screenshot_main.png)
 
@@ -28,6 +28,7 @@
 - [功能特性](#-功能特性)
 - [界面预览](#-界面预览)
 - [零依赖：安装即用](#-零依赖安装即用)
+- [内网远程操作（浏览器访问）](#-内网远程操作浏览器访问)
 - [快速开始](#-快速开始)
 - [支持的语言子集](#-支持的语言子集)
 - [内置常用库](#-内置常用库)
@@ -64,6 +65,14 @@ flowchart LR
 > 适合场景：单片机入门教学、电子 DIY、小家电/玩具控制、低成本 8051 项目原型验证。
 > 不适合场景：需要浮点运算、复杂数据结构、RTOS 或中断驱动的高实时项目（见[已知限制](#-已知限制)）。
 
+### 🆕 1.2.0 更新
+
+- 新增 **内网远程操作（Web 版）**：在部署机运行 `py51Studio.exe --server`（或开始菜单「启动内网 Web 服务」/ 便携版 `start_server.bat`），局域网内任意设备用浏览器访问 `http://<服务器IP>:8765/` 即可完成编辑、编译 HEX、8051 仿真、HEX 下载、ISP 烧录与串口监视，**客户端无需安装任何软件或 Python 环境**。详见[内网远程操作](#-内网远程操作浏览器访问)。
+- Web 后端基于 Python 标准库 `http.server`，与桌面版共用同一套编译器 / 模拟器 / ISP / 54 个内置库；前端为单页离线应用（无外网 CDN），支持深色 / 浅色 / 高对比主题、内置库浏览与示例插入、源码草稿本地保存。
+- 服务器支持可选访问口令（`--token`）、同源 CSP、路径白名单、源码与仿真周期上限、串口独占锁；源码只在编译器与 8051 模拟器中解释执行，**不在服务器执行任意 Python 代码**。
+- 安装包与便携版改造：自带 Python 3.13 解释器与标准库、Web 前端、离线启动脚本；桌面 IDE 与内网 Web 服务共用同一个自带完整环境的可执行程序，实现开箱即用、完全离线。
+- 运行环境自检新增「内网 Web 服务」检查项（共 9 项，本地回环验证 HTTP API、口令鉴权、编译与仿真）；新增 `tests/test_webserver.py`（11 项），测试总数 73 项全部通过。
+
 ### 🆕 1.1.2 更新
 
 - 新增 **54 个内置常用库**（`py51/lib/*.py`）：`import ssd1306`、`from math import gcd`、`import lcd1602`、`import dht11` 等**直接调用即可**，无需安装或拷贝任何库文件；编译器按需把库内联进程序，只有真正调用的函数才生成字节码。
@@ -98,8 +107,9 @@ flowchart LR
 | ▶️ **仿真运行** | 内置 8051 指令集模拟器（含 UART、端口、SFR）：不接硬件也能运行代码，直接看到 `print` 输出与引脚电平变化 |
 | ⚡ **串口烧录** | 内置 STC 串口 ISP（冷启动握手 → 擦除 → 编程 → 选项字节），支持 STC89 与 STC12 两套协议 |
 | 🔧 **C 后端（可选）** | 同一份 Python 代码可翻译为 C，再调用 **SDCC** 编译出 HEX（需本机安装 SDCC，仅命令行 `--backend c`） |
-| ⌨️ **命令行工具** | `build` / `sim` / `flash` / `devices` / `gui` 子命令，方便脚本化、批量构建与自动化测试 |
-| 🧪 **环境自检** | 一键检查 Qt、pyserial、芯片库、示例资源、编译、仿真、烧录模块是否完好，输出文本/JSON 报告 |
+| 🌐 **内网 Web 服务** | `py51Studio.exe --server` 一键部署：浏览器远程编辑 / 编译 / 仿真 / 下载 HEX / ISP 烧录 / 串口监视，客户端零安装、离线可用、可选口令保护 |
+| ⌨️ **命令行工具** | `build` / `sim` / `flash` / `devices` / `gui` / `serve` 子命令，方便脚本化、批量构建与自动化测试 |
+| 🧪 **环境自检** | 一键检查 Qt、pyserial、芯片库、示例资源、编译、仿真、内置库、烧录与内网 Web 服务是否完好（9 项），输出文本/JSON 报告 |
 
 ## 🖼 界面预览
 
@@ -123,28 +133,29 @@ flowchart LR
 | Qt 6.12 / PySide6 6.12.1 | 图形界面框架、`qwindows.dll` 平台插件、MSVC 运行库（`MSVCP140*.dll`、`VCRUNTIME140*.dll`、`ucrtbase.dll`） |
 | pyserial 3.5 | 串口枚举、ISP 烧录、串口监视器 |
 | 编译器与运行时 | Python 子集编译器 + 8051 汇编器 + 虚拟机运行时 + 模拟器，**默认直出 HEX，不依赖 SDCC** |
+| 内网 Web 服务 | `http.server` 等标准库模块 + 离线前端（`py51/web/index.html`、`app.css`、`app.js`）+ `start_server.bat` |
 | 资源 | 应用图标、7 个示例程序、54 个内置库（`py51/lib`）、README |
 
 > 源码中的 `--backend c`（调用 SDCC）只是可选实验后端，图形界面与默认流程完全不使用它，因此发布包不需要 SDCC。
 
 ### 方式一：安装包（推荐）
 
-前往 [Releases](../../releases/latest) 下载 `py51Studio-Setup-1.1.2.exe`（约 19 MB）：
+前往 [Releases](../../releases/latest) 下载 `py51Studio-Setup-1.2.0.exe`（约 20 MB）：
 
 1. 欢迎页 → 选择安装目录（默认 `%LOCALAPPDATA%\Programs\py51Studio`，**按用户安装，无需管理员权限**）→ 安装（约 10 秒）→ 完成页可勾选“立即运行”。
-2. 自动创建开始菜单文件夹 `py51 Studio`（程序 + 卸载）和桌面快捷方式，并在“设置 → 应用 → 已安装的应用”注册卸载项。
+2. 自动创建开始菜单文件夹 `py51 Studio`（桌面版、启动内网 Web 服务、卸载）和桌面快捷方式，并在“设置 → 应用 → 已安装的应用”注册卸载项。
 3. 卸载：从开始菜单或“已安装的应用”运行卸载程序；会删除程序目录、快捷方式与注册表项，保留 `%LOCALAPPDATA%\py51Studio` 下的用户示例与输出文件。
 4. 支持静默安装/卸载，便于批量部署：
 
 ```bat
-py51Studio-Setup-1.1.2.exe /S                            :: 静默安装到默认目录
-py51Studio-Setup-1.1.2.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指定目录（/D= 必须放在最后）
+py51Studio-Setup-1.2.0.exe /S                            :: 静默安装到默认目录
+py51Studio-Setup-1.2.0.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指定目录（/D= 必须放在最后）
 "%LOCALAPPDATA%\Programs\py51Studio\uninstall.exe" /S     :: 静默卸载
 ```
 
 ### 方式二：便携版（免安装）
 
-- 下载 `py51Studio-win64.zip`（约 28 MB），解压后双击 `py51Studio.exe` 即可。
+- 下载 `py51Studio-win64.zip`（约 29 MB），解压后双击 `py51Studio.exe` 启动桌面 IDE，或双击 `start_server.bat` 启动内网 Web 服务。
 - 采用目录版（onedir）打包，启动无需解压临时文件。
 - 分发时请复制整个 `py51Studio` 文件夹，`py51Studio.exe` 依赖同目录的 `_internal`。
 
@@ -157,7 +168,7 @@ py51Studio-Setup-1.1.2.exe /S /D=D:\Tools\py51Studio      :: 静默安装到指�
 
 安装或解压后，可以一键确认所有自带依赖完好：
 
-- **IDE 菜单**：`帮助 → 运行环境自检…`，逐项检查 Qt 图形库、pyserial、芯片型号库、示例与图标资源、编译器直出 HEX、内置 8051 仿真、内置常用库、串口烧录模块。
+- **IDE 菜单**：`帮助 → 运行环境自检…`，逐项检查 Qt 图形库、pyserial、芯片型号库、示例与图标资源、编译器直出 HEX、内置 8051 仿真、内置常用库、串口烧录模块、内网 Web 服务（共 9 项）。
 - **命令行**（自动化/排障）：
 
 ```bat
@@ -167,6 +178,108 @@ set PY51_SELFTEST=report.json && py51Studio.exe
 ```
 
 自检不弹窗口，完成后把结果写入 JSON 并以退出码 `0`（全部通过）/ `2`（存在失败）返回。
+
+## 🌐 内网远程操作（浏览器访问）
+
+从 1.2.0 起，py51 Studio 可**在内网部署为一台 Web 服务器**：用户只需在浏览器打开指定链接，即可远程完成全部开发操作，无需在客户机安装 py51 Studio、Python、Qt 或任何依赖，也不必在客户机启动客户端程序。
+
+### 网络访问方式
+
+| 项目 | 说明 |
+| --- | --- |
+| 访问协议 | 内网 **HTTP**（默认 `http://<部署机内网IP>:8765/`）；如需 HTTPS，可在前置 Nginx / Caddy 反向代理上配置内网自签证书 |
+| 默认端口 | `8765`（可通过 `--port` 修改） |
+| 监听地址 | 默认 `0.0.0.0`（接受内网所有网卡连接）；仅本机用 `--host 127.0.0.1` |
+| 客户端要求 | 任意现代浏览器（Chrome / Edge / Firefox 等），**零插件、零安装、零外网访问** |
+| 防火墙 | 在部署机防火墙放行 TCP 端口 `8765`（或自定义端口），并仅对内网网段开放 |
+| 访问保护 | 可选口令：`--token 你的口令`，浏览器首次访问弹出输入框；请求头 `X-Py51-Token` / `Authorization: Bearer` 或 URL `?token=` 均可 |
+| 串口接入 | ISP 烧录与串口监视器操作的是**服务器主机**上的串口，目标板需连接到部署机；客户机只负责编辑与查看 |
+
+**部署机启动（三选一，均自带 Python 环境，无需安装任何依赖）：**
+
+```bat
+:: 1) 安装版开始菜单：py51 Studio → 启动内网 Web 服务
+:: 2) 便携版目录：双击 start_server.bat
+:: 3) 命令行（安装包 / 便携版 / 源码均可）：
+py51Studio.exe --server --host 0.0.0.0 --port 8765 --token mypass
+:: 源码方式：python -m py51 serve --host 0.0.0.0 --port 8765 --token mypass
+```
+
+随后在**同一内网**的浏览器访问 `http://<部署机IP>:8765/`（如 `http://192.168.1.10:8765/`），输入口令即可使用。按 `Ctrl+C` 停止服务。
+
+### 服务器部署架构
+
+```
+┌───────────────────────────────────────────────────────────────────┐
+│                       内网客户端（零安装）                          │
+│   任意设备浏览器  ── HTTP / SSE ──▶  http://<部署机IP>:8765/        │
+│   （HTML/CSS/JS 全部由服务器下发，无外网 CDN）                        │
+└───────────────────────────────┬───────────────────────────────────┘
+                                │ 内网 TCP
+┌───────────────────────────────▼───────────────────────────────────┐
+│  部署机：py51Studio.exe --server （自带 Python 3.13 + 全部依赖）     │
+│  ┌─────────────────────────────────────────────────────────────┐  │
+│  │  Web 层：py51/webserver.py（标准库 ThreadingHTTPServer）      │  │
+│  │    · 静态前端  /  /static/*         · API  /api/*            │  │
+│  │    · 口令鉴权 / 同源 CSP / 路径白名单 / 长度与周期上限         │  │
+│  │    · 串口独占锁（ISP 烧录与 SSE 串口监视串行化）               │  │
+│  ├─────────────────────────────────────────────────────────────┤  │
+│  │  核心层：py51/（纯标准库）                                    │  │
+│  │    compiler / libraries(54) / runtime / asm8051 / pipeline   │  │
+│  │    sim8051(8051 模拟器) / devices(175) / isp / hexfile        │  │
+│  └───────────────────────────────┬─────────────────────────────┘  │
+│                                  │ 本地串口（COMx / ttyUSBx）       │
+│                            ┌─────▼─────┐                          │
+│                            │ STC 8051  │  目标板                   │
+│                            └───────────┘                          │
+└───────────────────────────────────────────────────────────────────┘
+```
+
+**关键设计：**
+
+- **前后端分离、计算集中在服务器**：浏览器只负责编辑与展示；编译、仿真、HEX 生成、ISP 协议都在部署机执行，因此客户机可以是低配电脑、平板甚至手机。
+- **Web 服务零第三方框架**：后端只用 Python 标准库（`http.server`、`urllib`、`mimetypes`、`threading` 等），因此服务器模式**不加载 Qt**，内存占用低、启动快，也减少攻击面。
+- **无状态 API + 独占串口锁**：`/api/build`、`/api/simulate` 为无状态纯计算，可并发；串口是独占硬件资源，由全局互斥锁串行化，避免多用户同时烧录冲突。
+- **安全边界**：用户源码仅交给 py51 编译器与 8051 模拟器解释执行，**服务端从不 `exec`/`eval` 用户 Python 代码**；静态资源限定在内置 `py51/web` 目录并按文件名白名单校验；CSP 限制为 `default-src 'self'`，前端不加载任何外部资源。
+
+**主要 HTTP 接口：**
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| GET | `/` `/static/*` | 离线 Web IDE 前端（index.html / app.css / app.js） |
+| GET | `/api/meta` | 版本、175 个型号、54 个内置库目录、示例列表 |
+| POST | `/api/build` | 编译源码 → Intel HEX、Flash/XRAM 占用、函数与全局变量、警告 |
+| POST | `/api/simulate` | 编译并在内置 8051 模拟器运行，返回输出、机器周期与端口写入 |
+| POST | `/api/flash` | 通过服务器串口 ISP 烧录（源码或 HEX），返回烧录日志 |
+| GET | `/api/ports` | 枚举服务器可用串口 |
+| GET | `/api/serial/stream` | SSE 串口监视器实时输出 |
+| GET | `/api/example` `/api/library` | 读取内置示例 / 内置库源码（白名单） |
+| GET | `/api/health` | 服务健康状态与版本 |
+
+### 安装包内置依赖清单（含 Python）
+
+安装包（`py51Studio-Setup-1.2.0.exe`）、便携版（`py51Studio-win64.zip`）与目录版均为 **PyInstaller onedir 打包**，同一个 `py51Studio.exe` 既可启动桌面 IDE，也可通过 `--server` 启动内网 Web 服务。全部依赖随程序内置，**不依赖用户或部署机已安装的任何环境**：
+
+| 内置组件 | 版本 / 内容 | 作用 | 来源 |
+| --- | --- | --- | --- |
+| **Python 解释器与标准库** | CPython 3.13（`python313.dll` + 标准库：`http.server`、`socketserver`、`urllib`、`mimetypes`、`threading`、`ast` 等） | 运行 IDE、Web 服务与全部编译链路 | PyInstaller 内嵌 |
+| **Qt / PySide6** | Qt 6.12 / PySide6 6.12.1（`qwindows.dll` 等平台插件） | 桌面图形界面（仅桌面模式加载） | PyInstaller 内嵌 |
+| **pyserial** | 3.5 | 串口枚举、ISP 烧录、串口监视器 | PyInstaller 内嵌 |
+| **MSVC 运行库** | `MSVCP140*.dll`、`VCRUNTIME140*.dll`、`ucrtbase.dll` 等 | Python / Qt 在纯净 Windows 上运行所需 | PyInstaller 内嵌 |
+| **py51 核心模块** | `compiler` / `bytecode` / `runtime` / `asm8051` / `sim8051` / `pipeline` / `devices` / `isp` / `hexfile` / `libraries` / `webserver` / `cli` | 编译、仿真、烧录、Web 服务全部业务逻辑 | 项目源码 |
+| **内置常用库** | `py51/lib/*.py`（54 个，含 `ssd1306.py`、`lcd1602.py`、`i2c.py`、`dht11.py` 等） | 直接 `import` 调用，随编译器内联 | 项目源码 |
+| **离线 Web 前端** | `py51/web/index.html`、`app.css`、`app.js` | 浏览器 IDE 界面，零外网 CDN | 项目源码 |
+| **启动脚本与资源** | `start_server.bat`、7 个示例程序、应用图标、README | 一键启动服务、示例与文档 | 项目源码 |
+
+> 完整依赖清单可用 `py51Studio.exe --selftest report.json` 与 IDE「帮助 → 运行环境自检…」现场核验（9/9 项通过，含「内网 Web 服务」）。源码运行需自行安装 `PySide6-Essentials` 与 `pyserial`；而发布包已全部内置，无需用户操作。
+
+### 环境隔离与离线可用
+
+1. **独立运行时，与系统环境隔离**：PyInstaller 把 Python 解释器、标准库、第三方库与全部资源收拢在程序目录下的 `_internal/`，运行时只使用自带的这一套环境；**不读取、不修改系统 Python / PATH / site-packages**，不向系统目录写文件，也不注册全局 COM/服务。安装包采用「按用户安装」，无需管理员权限。
+2. **程序与用户数据分离**：程序目录保持只读语义；用户示例、编译输出、设置与自检报告写入 `%LOCALAPPDATA%\py51Studio\`，卸载时删除程序目录但保留用户数据，避免升级丢文件。
+3. **完全离线**：编译、汇编、HEX 生成、仿真、烧录与 Web 前端**全部本地闭环**——无需联网、无在线授权、无遥测、无 CDN、无字体/脚本外链；Web 服务的 CSP 为 `default-src 'self'`，浏览器只与部署机同源通信。安装过程同样不下载任何依赖。
+4. **可核验的零依赖**：环境自检在打包后的 exe 中实际执行「编译 → 生成 Intel HEX → 8051 仿真 → 库调用 → 本地回环启动 Web 服务并请求 HTTP API」，确保自带环境真实可用，而非仅打包了文件。
+5. **服务器模式更轻量**：`--server` 分支在导入 Qt 之前分流，Web 服务运行时不加载图形库，纯标准库 + py51 核心即可对外服务；可长期驻留在内网主机上。
 
 ## 🚀 快速开始
 
@@ -232,6 +345,7 @@ python -m py51 build app.py --chip STC8H8K64U --backend c     :: 需要 SDCC
 python -m py51 flash hello.hex --chip STC8H8K64U --port COM3 --baud 115200
 python -m py51 flash examples\hello.py --chip STC8H8K64U --port COM3   :: 直接编译并烧录
 python -m py51 gui examples\blink.py
+python -m py51 serve --host 0.0.0.0 --port 8765 --token mypass  :: 启动内网 Web 服务
 ```
 
 `build` 会输出资源占用报告（Flash 运行时 + 字节码、XRAM、变量地址、函数入口、实际波特率）。
@@ -485,7 +599,7 @@ build_exe.bat          :: 生成图标 → PyInstaller 打包 → 便携版 zip
 build_installer.bat    :: 生成便携版 zip → NSIS 制作安装包（使用 tools\nsis 下的便携版 NSIS 3.10）
 ```
 
-产物位于 `dist/`：`py51Studio/`（可执行目录）、`py51Studio-win64.zip`、`py51Studio-Setup-1.1.2.exe`。
+产物位于 `dist/`：`py51Studio/`（可执行目录，含 `start_server.bat`）、`py51Studio-win64.zip`、`py51Studio-Setup-1.2.0.exe`。
 
 ### 启动速度说明
 
@@ -499,19 +613,21 @@ build_installer.bat    :: 生成便携版 zip → NSIS 制作安装包（使用 
 ```bat
 python -m unittest tests.test_py51 -v
 python -m unittest tests.test_ide_smoke -v
+python -m unittest tests.test_webserver -v
 ```
 
 | 测试套件 | 用例数 | 覆盖内容 |
 | --- | :---: | --- |
 | `tests/test_py51.py` | 50 | 汇编器编码与错误、设备库、HEX 读写、编译器报错信息（含行号）、语义（算术/整除取整/逻辑/控制流/函数/global/Pin/UART/延时）、编译期常量（元组/列表/字典/字符串/f-string/解包/展开循环/纯函数折叠/常量传播）、构建与容量校验、示例程序仿真、C 代码生成、ISP 帧校验、内置库目录与全部示例编译、库函数仿真（数学/定点/字符串/校验/数据结构/SSD1306 绘制/GPIO） |
 | `tests/test_ide_smoke.py` | 12 | IDE 离屏启动、编译、仿真、报错定位、Shell、芯片对话框、编辑器行为、运行环境自检、启动进度、截图、主题与视图切换、内置库浏览面板、欢迎页与空状态 |
+| `tests/test_webserver.py` | 11 | Web API（元数据/编译/仿真/示例与库/源码上限）、HTTP 离线前端与 CSP、目录穿越拦截、口令鉴权、接口往返、编译错误码、`--server` 启动分支 |
 
 ## 📁 项目结构
 
 ```
 py51Studio/
 ├── py51/                      核心编译链路（仅依赖标准库）
-│   ├── __main__.py / cli.py   命令行入口（build / sim / flash / devices / gui）
+│   ├── __main__.py / cli.py   命令行入口（build / sim / flash / devices / gui / serve）
 │   ├── devices.py             175 个 STC 型号数据库
 │   ├── asm8051.py             8051 汇编器（两遍扫描，全指令集）
 │   ├── sim8051.py             8051 指令集模拟器（含 UART / 端口 / SFR）
@@ -523,10 +639,12 @@ py51Studio/
 │   ├── pipeline.py            编译流水线（build / simulate）
 │   ├── cbackend.py            C 后端（调用 SDCC，可选）
 │   ├── isp.py                 STC 串口 ISP 烧录
-│   └── hexfile.py             Intel HEX 读写
+│   ├── hexfile.py             Intel HEX 读写
+│   ├── webserver.py           内网 Web 服务（标准库 HTTP API + SSE 串口 + 鉴权）
+│   └── web/                   离线 Web IDE 前端（index.html / app.css / app.js）
 ├── ide/                       图形界面
-│   ├── launcher.py            启动器：自检模式 / 进度窗口 / 分阶段加载
-│   ├── selftest.py            运行环境自检（8 项检查，文本 / JSON 报告）
+│   ├── launcher.py            启动器：--server 分流 / 自检模式 / 进度窗口 / 分阶段加载
+│   ├── selftest.py            运行环境自检（9 项检查，文本 / JSON 报告）
 │   ├── splash.py              带进度条的启动窗口
 │   ├── paths.py               源码运行与打包运行的路径适配
 │   ├── app.py                 主窗口（菜单 / 工具栏 / 面板 / 线程调度）
@@ -535,15 +653,16 @@ py51Studio/
 │   ├── workers.py             编译 / 仿真 / 烧录 / 串口监视后台线程
 │   └── theme.py               深色主题样式表
 ├── examples/                  hello.py / blink.py / walk_light.py / uart_echo.py / lookup.py / library_demo.py / oled_demo.py
-├── history/                   v1.1.0 完整源码快照（只读备份）
-├── tests/                     核心测试 50 项 + IDE 冒烟测试 12 项
+├── history/                   v1.1.0 / v1.1.1 / v1.1.2 完整源码快照（只读备份）
+├── tests/                     核心测试 50 项 + IDE 冒烟 12 项 + Web 服务 11 项
 ├── installer/py51Studio.nsi   NSIS 安装包脚本（快捷方式 / 注册表 / 卸载项 / 静默安装）
 ├── tools/                     图标生成、zip 打包、便携版 NSIS 3.10
 ├── docs/                      界面截图
 ├── assets/py51.ico            应用图标
-├── py51Studio.spec            PyInstaller 打包配置（含体积精简规则）
+├── py51Studio.spec            PyInstaller 打包配置（含 Web 前端与离线依赖）
 ├── build_exe.bat              一键打包 exe + 便携版 zip
 ├── build_installer.bat        一键生成便携版 zip + 安装包
+├── start_server.bat / .sh     一键启动内网 Web 服务（bat 自带 Python 环境）
 ├── run.py / run.bat           IDE 启动入口
 └── py51.bat                   命令行入口
 ```
@@ -557,7 +676,8 @@ py51Studio/
 - 延时为软件循环近似；`sleep_us` 只使用低 8 位（0~255 μs）。
 - C 后端负数 `//` 与 `%` 为 C 的截断语义，且 `print()` 只能作为独立语句。
 - ISP 烧录为尽力实现，未经全型号实机验证。
-- 发布包仅提供 Windows x64 版本；源码基于 PySide6，理论上可移植到 Linux / macOS，但尚未测试与打包。
+- 内网 Web 服务默认使用 HTTP 明文，请仅在可信内网部署，建议启用 `--token` 口令；如需公网或加密传输，请在前面叠加反向代理（HTTPS）与访问控制。Web 版串口烧录 / 监视依赖部署机本地串口。
+- 发布包仅提供 Windows x64 版本；源码基于 PySide6，理论上可移植到 Linux / macOS，但尚未测试与打包。Linux 服务器可源码运行 `python3 -m py51 serve`（仅需 Python 3 标准库），或自行按 `py51Studio.spec` 打包为自带 Python 的离线二进制。
 
 ## ❓ 常见问题
 
@@ -577,6 +697,18 @@ py51Studio/
 <summary><b>内置库怎么用？需要自己下载 ssd1306.py 吗？</b></summary>
 
 不需要。所有内置库已随程序打包，直接 `import ssd1306`、`import lcd1602`、`from math import gcd` 等即可调用；左侧「内置库」面板（`Ctrl+Shift+L`）可浏览全部 54 个库的说明、函数列表与示例代码，双击或点“新建示例”即可生成可直接运行的示例文件。库源码内联进程序，只编译实际用到的函数。
+</details>
+
+<details>
+<summary><b>如何在局域网内让其他人用浏览器远程操作？需要给他们装环境吗？</b></summary>
+
+不需要给客户机装任何东西。在部署机上运行安装包开始菜单的「启动内网 Web 服务」（或 `py51Studio.exe --server --host 0.0.0.0 --port 8765 --token 口令`），放行防火墙端口后，内网设备浏览器访问 `http://部署机IP:8765/` 即可。Python 解释器、编译链路、54 个内置库与 Web 前端全部由部署机自带，客户机零安装、完全离线。详见[内网远程操作](#-内网远程操作浏览器访问)。
+</details>
+
+<details>
+<summary><b>远程 Web 版安全吗？源码会在服务器上被执行吗？</b></summary>
+
+用户源码只交给 py51 编译器与 8051 模拟器解释执行，服务端**绝不会执行任意 Python 代码**；静态资源有路径白名单、接口有源码长度与仿真周期上限、串口由互斥锁独占、前端受同源 CSP 限制。建议仅部署在可信内网并设置 `--token` 口令；如需 HTTPS，可叠加 Nginx / Caddy 反向代理。
 </details>
 
 <details>

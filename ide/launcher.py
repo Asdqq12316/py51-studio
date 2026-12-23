@@ -6,9 +6,12 @@
     55%  构建界面与编辑器
     97%  显示主窗口
 环境变量：
+    PY51_SERVER=1               以内网 Web 服务模式启动（不加载 Qt）
     PY51_TIMING=1 或 文件路径   输出各阶段耗时
     PY51_SHOT=文件路径          窗口显示后自动截图并退出（自动化验证用）
     PY51_SHOT_SIM=1             截图前先执行一次仿真
+命令行：
+    --server [--host IP] [--port 端口] [--token 口令]   内网 Web 服务模式
 """
 from __future__ import annotations
 
@@ -53,7 +56,18 @@ def _selftest_target():
     return None
 
 
+def _server_mode() -> bool:
+    """--server 或 PY51_SERVER=1：内网 Web 服务模式（不加载 Qt，纯标准库 + py51 核心）。"""
+    if os.environ.get("PY51_SERVER", "") == "1":
+        return True
+    return "--server" in sys.argv[1:]
+
+
 def main(initial_file=None) -> int:
+    if _server_mode():
+        from py51.webserver import main as server_main
+        return server_main(sys.argv[1:])
+
     target = _selftest_target()
     if target is not None:
         # 自检模式：不创建窗口，验证自带依赖与核心链路后写报告退出（供安装/打包自动化验证）

@@ -117,6 +117,65 @@ def _check_libraries() -> str:
     return "内置 %d 个常用库可直接 import 调用（含 ssd1306、lcd1602、i2c、dht11、ds18b20 等）" % len(names)
 
 
+def _check_webserver() -> str:
+    """本地回环启动内置 Web 服务，验证静态前端、口令鉴权、编译/仿真/库 API。"""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from py51 import webserver as W
+
+    for fn in ("index.html", "app.css", "app.js"):
+        if not os.path.isfile(os.path.join(W.web_dir(), fn)):
+            raise FileNotFoundError("缺少 Web 前端资源: %s" % fn)
+    cfg = W.ServerConfig(host="127.0.0.1", port=0, token="py51_selftest", web_dir=W.web_dir())
+    httpd = W.create_server(cfg)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    base = "http://127.0.0.1:%d" % port
+
+    def req(path: str, payload=None, token: str = "py51_selftest"):
+        data = None
+        headers = {}
+        if token:
+            headers["X-Py51-Token"] = token
+        if payload is not None:
+            data = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(base + path, data=data, headers=headers)
+        with urllib.request.urlopen(request, timeout=15) as resp:
+            return resp.status, resp.read().decode("utf-8")
+
+    try:
+        code, html = req("/")
+        if code != 200 or "py51 Studio" not in html:
+            raise RuntimeError("Web 首页不可用")
+        try:
+            req("/api/health", token="")
+            raise RuntimeError("访问口令未生效")
+        except urllib.error.HTTPError as exc:
+            if exc.code != 401:
+                raise RuntimeError("访问口令返回码异常: %d" % exc.code) from exc
+        _, meta = req("/api/meta")
+        if json.loads(meta)["library_count"] < 50:
+            raise RuntimeError("Web 元数据缺少内置库")
+        _, built = req("/api/build", {"source": "print(1 + 2)\n"})
+        if not json.loads(built)["hex_text"].startswith(":"):
+            raise RuntimeError("Web 编译接口输出异常")
+        _, sim = req("/api/simulate", {"source": "from math import gcd\nprint(gcd(12, 18))\n"})
+        if json.loads(sim)["output"].strip() != "6":
+            raise RuntimeError("Web 仿真接口输出异常")
+        _, lib = req("/api/library?name=ssd1306.py")
+        if "def " not in lib:
+            raise RuntimeError("Web 内置库源码接口异常")
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    return "内网 Web 服务与离线前端就绪（HTTP API / 口令鉴权 / 编译 / 仿真 / 内置库全部通过）"
+
+
 _CHECKS = (
     ("Qt 图形界面库", _check_qt),
     ("串口库 (pyserial)", _check_serial),
@@ -126,6 +185,7 @@ _CHECKS = (
     ("内置 8051 仿真", _check_simulate),
     ("内置常用库", _check_libraries),
     ("串口烧录模块", _check_isp),
+    ("内网 Web 服务", _check_webserver),
 )
 
 

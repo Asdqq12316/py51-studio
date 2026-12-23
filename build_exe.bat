@@ -19,6 +19,7 @@ if errorlevel 1 (
 )
 echo.
 echo 可执行文件： dist\py51Studio\py51Studio.exe （目录版，启动快，自带全部依赖）
+echo 内网 Web 服务：dist\py51Studio\start_server.bat （或 py51Studio.exe --server）
 echo 便携压缩包： dist\py51Studio-win64.zip
 echo 如需安装包，请继续运行 build_installer.bat
 pause

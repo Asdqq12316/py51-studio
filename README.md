@@ -2,7 +2,7 @@
 
 # py51 Studio
 
-用 MicroPython 风格的 Python 写 STC 8051 单片机：`.py` 直接编译成 Intel HEX，内置 8051 仿真器与 STC 串口 ISP 烧录。
+用 MicroPython 风格的 Python 写 STC8051 / STC8H 51 单片机：`.py` 直接编译成 Intel HEX，内置 8051 仿真器与 STC 串口 ISP 烧录。
 
 Windows 10 / 11 x64 · 安装包约 20 MB · 自带 Python 3.13 与 Qt，不用装任何环境
 
@@ -124,6 +124,10 @@ python -m unittest tests.test_webserver -v     # 11 项
 ## 参与贡献
 
 欢迎提交 Issue 和 Pull Request。报告问题时请附上系统版本、芯片型号、复现代码与完整报错信息；新增芯片型号请编辑 `py51/devices.py` 并补充测试；提交前请确保 `tests/test_py51.py` 与 `tests/test_ide_smoke.py` 全部通过。
+
+## 关键词
+
+STC8051、STC 8051、51单片机、STC8H、STC89C52、STC15、8051 IDE、8051 编译器、8051 仿真器、Python 写单片机、MicroPython 风格、STC-ISP 烧录、Intel HEX、Keil 替代、单片机入门、Windows 开发环境
 
 ## 许可证
 

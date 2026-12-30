@@ -2,7 +2,7 @@
 
 # py51 Studio
 
-Write STC 8051 firmware in MicroPython-style Python. `.py` sources compile straight to Intel HEX, with a built-in 8051 simulator and STC serial ISP flashing.
+Write STC8051 / STC8H (51 MCU) firmware in MicroPython-style Python. `.py` sources compile straight to Intel HEX, with a built-in 8051 simulator and STC serial ISP flashing.
 
 Windows 10 / 11 x64 · installer about 20 MB · bundles Python 3.13 and Qt, nothing else to install
 
@@ -124,6 +124,10 @@ python -m unittest tests.test_webserver -v     # 11 tests
 ## Contributing
 
 Issues and pull requests are welcome. For bugs, include your OS version, chip model, a minimal repro and the full error output. New chip models go in `py51/devices.py` with tests; make sure `tests/test_py51.py` and `tests/test_ide_smoke.py` pass before submitting.
+
+## Keywords
+
+STC8051, STC 8051, 51 MCU, 8051 IDE, 8051 compiler, 8051 simulator, STC8H, STC89C52, STC15, MicroPython-style Python, STC-ISP flashing, Intel HEX, Keil C51 alternative, microcontroller, Windows IDE
 
 ## License
 
